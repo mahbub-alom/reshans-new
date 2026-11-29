@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
-import { INITIAL_SETTINGS } from '@/data/adminInitialData';
+import { getStoreSettings } from '@/lib/settings';
 import { SESSION_COOKIE_NAME, validateSessionToken } from '@/lib/auth';
 
 async function verifyAdminAuth(request: Request) {
@@ -18,30 +18,8 @@ async function verifyAdminAuth(request: Request) {
 
 export async function GET() {
   try {
-    if (process.env.DATABASE_URL) {
-      try {
-        const settings = await prisma.setting.findMany();
-        if (settings && settings.length > 0) {
-          const map: Record<string, any> = {};
-          settings.forEach((s) => {
-            const val = s.value;
-            // Parse boolean and numeric values
-            if (val === 'true') map[s.key] = true;
-            else if (val === 'false') map[s.key] = false;
-            else if (!isNaN(Number(val)) && val.trim() !== '' && !val.startsWith('0') && !val.startsWith('+') && s.key !== 'phone') {
-              map[s.key] = Number(val);
-            } else {
-              map[s.key] = val;
-            }
-          });
-          return NextResponse.json({ success: true, settings: { ...INITIAL_SETTINGS, ...map } });
-        }
-      } catch (err) {
-        console.warn('Prisma settings fallback:', err);
-      }
-    }
-
-    return NextResponse.json({ success: true, settings: INITIAL_SETTINGS });
+    const settings = await getStoreSettings();
+    return NextResponse.json({ success: true, settings });
   } catch (error: any) {
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to fetch settings' },

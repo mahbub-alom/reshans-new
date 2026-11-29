@@ -652,7 +652,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
               </div>
 
               {/* Guaranteed Checkout Strip */}
-              <div className="flex items-center justify-between p-4 bg-[#F9F9F9] rounded-xs border border-gray-100">
+              {/* <div className="flex items-center justify-between p-4 bg-[#F9F9F9] rounded-xs border border-gray-100">
                 <p className="text-xs text-[#141414] font-satoshi-bold leading-tight">
                   Guaranteed safe <br /> and secure checkout
                 </p>
@@ -661,7 +661,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
                   alt="Payment options"
                   className="h-6 object-contain"
                 />
-              </div>
+              </div> */}
             </div>
           </div>
         </div>

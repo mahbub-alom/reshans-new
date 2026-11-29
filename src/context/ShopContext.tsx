@@ -221,7 +221,10 @@ interface ShopContextType {
 
 const ShopContext = createContext<ShopContextType | undefined>(undefined);
 
-export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings?: WebsiteSettings }> = ({
+  children,
+  initialSettings,
+}) => {
   // Live Products State (initialized with cached state or default products catalog)
   const [products, setProducts] = useState<Product[]>(() => {
     try {
@@ -267,7 +270,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [reviews, setReviews] = useState<ReviewItem[]>(INITIAL_REVIEWS);
   const [returnRequests, setReturnRequests] = useState<ReturnRequestItem[]>([]);
   const [banners, setBanners] = useState<WebsiteBanner[]>(INITIAL_BANNERS);
-  const [settings, setSettings] = useState<WebsiteSettings>(INITIAL_SETTINGS);
+  const [settings, setSettings] = useState<WebsiteSettings>(initialSettings ?? INITIAL_SETTINGS);
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(INITIAL_ADMIN_PROFILE);
 
   // Authentication State
@@ -554,31 +557,20 @@ export const ShopProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  // Pre-seed cart with 2 default items in BDT (or restore from localStorage)
+  // Initialize cart from localStorage (empty by default)
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
-      const saved = localStorage.getItem('reshans_cart_v1');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) return parsed;
+      if (typeof window !== 'undefined') {
+        const saved = localStorage.getItem('reshans_cart_v1');
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (Array.isArray(parsed)) return parsed;
+        }
       }
     } catch {
-      // fallback to seeded items
+      // ignore storage errors
     }
-    return [
-      {
-        product: PRODUCTS[0], // Slim-fit crew ৳ 3,850
-        quantity: 1,
-        selectedColor: PRODUCTS[0].colors[0]?.name || 'Forest Green',
-        selectedSize: 'M',
-      },
-      {
-        product: PRODUCTS[8], // Ribbed Tank Top ৳ 950
-        quantity: 1,
-        selectedColor: 'Tangerine',
-        selectedSize: 'M',
-      },
-    ];
+    return [];
   });
 
   // Checkout, Buy Now, Coupon & Order Confirmation state

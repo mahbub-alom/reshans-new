@@ -9,7 +9,7 @@ export const Footer: React.FC = () => {
   const [email, setEmail] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
 
-  const displayEmail = settings.email || 'Reshans@gmail.com';
+  const displayEmail = settings.email || 'reshansclothing@gmail.com';
   const displayPhone = settings.phone || '+880 1977 378 642';
   const telLink = displayPhone.replace(/[^0-9+]/g, '');
   const displayAddress = settings.address || '73/A, Gulshan 2, Dhaka 1212, Bangladesh';

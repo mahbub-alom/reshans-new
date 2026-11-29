@@ -11,10 +11,9 @@ export const HeaderTop: React.FC = () => {
   const [isLangOpen, setIsLangOpen] = useState(false);
   const [isCurrOpen, setIsCurrOpen] = useState(false);
 
-  const instagramUrl = settings.instagram || 'https://instagram.com/reshansfashion';
+  const instagramUrl = settings.instagram || 'https://www.instagram.com/reshansclothing/';
   const displayPhone = settings.phone || '+880 1977 378 642';
   const telLink = displayPhone.replace(/[^0-9+]/g, '');
-
   return (
     <div className="bg-[#093624] text-white text-[12px] py-2.5 border-b border-[#0d4a32] relative z-40">
       <div className="max-w-[1550px] mx-auto px-4 sm:px-6 lg:px-8">

@@ -69,7 +69,7 @@ export const ShopgramSection: React.FC = () => {
           Follow Along
         </span>
         <h3 className="text-xl sm:text-2xl font-bold text-[#141414] font-satoshi-bold">
-          @Reshans_Fashion on Instagram
+          @Reshans_Clothing on Instagram
         </h3>
      
       </div>

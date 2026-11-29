@@ -2,6 +2,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { ShopProvider } from '@/context/ShopContext';
 import { AosInitializer } from '@/components/common/AosInitializer';
+import { getStoreSettings } from '@/lib/settings';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Reshans - Modern Fashion & Apparel Store',
@@ -18,15 +21,17 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const initialSettings = await getStoreSettings();
+
   return (
     <html lang="en">
       <body className="antialiased bg-white text-[#141414] font-satoshi selection:bg-[#093624] selection:text-[#F9F295]">
-        <ShopProvider>
+        <ShopProvider initialSettings={initialSettings}>
           <AosInitializer />
           {children}
         </ShopProvider>

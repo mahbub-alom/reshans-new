@@ -285,7 +285,7 @@ export const ContactPage: React.FC = () => {
                 Need immediate answers about sizing, deliveries across Bangladesh, exchanges, or store pickup? Browse through our customer FAQs or speak directly to a Reshans specialist.
               </p>
               <a
-                href="tel:+8801700000000"
+                href={`tel:${telLink}`}
                 className="inline-flex items-center gap-3 bg-[#141414] hover:bg-[#093624] text-white hover:text-[#F9F295] px-8 py-3.5 text-xs font-bold uppercase tracking-wider font-satoshi-bold transition-colors cursor-pointer"
               >
                 <span>Call Hotline</span>
