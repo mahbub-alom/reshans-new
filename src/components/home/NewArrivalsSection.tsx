@@ -131,8 +131,8 @@ export const NewArrivalsSection: React.FC = () => {
       <div className="max-w-[1180px] mx-auto px-4 sm:px-6">
         {/* Split Layout: flush zero-gap row */}
         <div className="grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
-          {/* Left Column: Synchronized Outfit Swiper (5 cols on desktop, hidden on small screens) */}
-          <div className="lg:col-span-5 hidden lg:block bg-[#f1f0ee] relative overflow-hidden h-[620px]">
+          {/* Left Column: Synchronized Outfit Swiper (5 cols on desktop, visible on all screen sizes) */}
+          <div className="lg:col-span-5 block bg-[#f1f0ee] relative overflow-hidden h-[420px] sm:h-[520px] lg:h-[620px]">
             <Swiper
               onSwiper={setFirstSwiper}
               controller={{ control: secondSwiper }}
@@ -249,8 +249,8 @@ export const NewArrivalsSection: React.FC = () => {
                                 </span>
                               )}
 
-                              {/* Floating Actions on Hover */}
-                              <div className="absolute right-2 top-2 flex flex-col gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity duration-300 z-10">
+                              {/* Floating Actions: always visible on mobile/tablet, on hover for large devices */}
+                              <div className="absolute right-2 top-2 flex flex-col gap-1.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity duration-300 z-10">
                                 <button
                                   type="button"
                                   onClick={(e) => {

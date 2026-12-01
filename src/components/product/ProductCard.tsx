@@ -105,17 +105,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, showCategory 
             toggleWishlist(product.id);
           }}
           aria-label="Wishlist"
-          className={`absolute top-3 right-3 z-10 w-9 h-9 rounded-full flex items-center justify-center transition-all duration-200 shadow-xs cursor-pointer ${
+          className={`absolute top-2.5 right-2.5 sm:top-3 sm:right-3 z-10 w-8 h-8 sm:w-9 sm:h-9 rounded-full flex items-center justify-center transition-all duration-200 shadow-xs cursor-pointer ${
             inWishlist
               ? 'bg-[#093624] text-[#F9F295]'
-              : 'bg-white text-[#141414] opacity-0 group-hover:opacity-100 hover:bg-[#093624] hover:text-white'
+              : 'bg-white text-[#141414] opacity-100 lg:opacity-0 lg:group-hover:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-[#093624] hover:text-white'
           }`}
         >
           <Heart size={16} className={inWishlist ? 'fill-[#F9F295]' : ''} />
         </button>
 
-        {/* Quick Action Floating Bar on Hover */}
-        <div className="absolute bottom-3 inset-x-3 z-10 flex gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 transform translate-y-2 group-hover:translate-y-0">
+        {/* Quick Action Floating Bar: always visible on mobile/tablet, on hover for large devices */}
+        <div className="absolute bottom-2 inset-x-2 sm:bottom-3 sm:inset-x-3 z-10 flex gap-1.5 sm:gap-2 opacity-100 translate-y-0 lg:opacity-0 lg:translate-y-2 lg:group-hover:opacity-100 lg:group-hover:translate-y-0 [@media(hover:none)]:opacity-100 [@media(hover:none)]:translate-y-0 transition-all duration-300 transform">
           <button
             type="button"
             onClick={(e) => {
@@ -123,9 +123,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, showCategory 
               e.stopPropagation();
               addToCart(product, 1, selectedColor);
             }}
-            className="flex-1 bg-[#093624] hover:bg-[#052216] text-[#F9F295] hover:text-white text-xs font-bold py-2.5 px-3 rounded-xs flex items-center justify-center gap-1.5 shadow-md transition-colors cursor-pointer font-satoshi-bold uppercase tracking-wider"
+            className="flex-1 bg-[#093624] hover:bg-[#052216] text-[#F9F295] hover:text-white text-[10px] sm:text-xs font-bold py-2 sm:py-2.5 px-2 sm:px-3 rounded-xs flex items-center justify-center gap-1 sm:gap-1.5 shadow-md transition-colors cursor-pointer font-satoshi-bold uppercase tracking-wider whitespace-nowrap"
           >
-            <ShoppingBag size={14} />
+            <ShoppingBag size={14} className="shrink-0" />
             <span>Add to Cart</span>
           </button>
           <button
@@ -136,7 +136,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, showCategory 
               openQuickView(product);
             }}
             aria-label="Quick View"
-            className="group/qv w-10 bg-white hover:bg-[#141414] text-[#141414] hover:text-white rounded-xs flex items-center justify-center shadow-md transition-colors cursor-pointer"
+            className="group/qv w-8 sm:w-10 shrink-0 bg-white hover:bg-[#141414] text-[#141414] hover:text-white rounded-xs flex items-center justify-center shadow-md transition-colors cursor-pointer"
           >
             <Eye size={16} className="group-hover/qv:scale-110 transition-transform duration-200" />
           </button>

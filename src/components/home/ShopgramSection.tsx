@@ -14,9 +14,9 @@ export const ShopgramSection: React.FC = () => {
   const hasDraggedRef = useRef(false);
   const [isGrabbing, setIsGrabbing] = useState(false);
 
-  // Pointer Events: Handles mouse click-and-drag across all browsers with pointer capture
+  // Pointer Events: Handles mouse click-and-drag on desktop while letting touch devices use native horizontal swipe
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0) return;
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
     const container = scrollRef.current;
     if (!container) return;
 
@@ -74,14 +74,14 @@ export const ShopgramSection: React.FC = () => {
      
       </div>
 
-      {/* Full-width continuous image gallery: Natural top-bottom scroll maintained, horizontal scroll via mouse drag */}
+      {/* Full-width continuous image gallery: Native touch swipe on mobile/tablet, mouse drag on desktop */}
       <div
         ref={scrollRef}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
-        className={`w-full overflow-x-auto no-scrollbar pb-2 select-none touch-pan-y ${
+        className={`w-full overflow-x-auto no-scrollbar pb-2 select-none touch-auto ${
           isGrabbing ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         style={{

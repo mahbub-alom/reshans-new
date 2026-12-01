@@ -76,8 +76,8 @@ const TrendingCardItem: React.FC<TrendingCardItemProps> = ({ product }) => {
           </span>
         )}
 
-        {/* Floating Action Buttons */}
-        <div className="absolute right-3 top-3 z-20 flex flex-col gap-2 translate-x-3 opacity-0 group-hover:translate-x-0 group-hover:opacity-100 transition-all duration-300">
+        {/* Floating Action Buttons: always visible on mobile/tablet, on hover for large devices */}
+        <div className="absolute right-3 top-3 z-20 flex flex-col gap-2 translate-x-0 opacity-100 lg:translate-x-3 lg:opacity-0 lg:group-hover:translate-x-0 lg:group-hover:opacity-100 [@media(hover:none)]:translate-x-0 [@media(hover:none)]:opacity-100 transition-all duration-300">
           {/* Wishlist Button */}
           <button
             type="button"
