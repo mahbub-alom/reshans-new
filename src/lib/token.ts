@@ -1,8 +1,9 @@
 export const SESSION_COOKIE_NAME = 'reshans_session_token';
 export const ADMIN_SESSION_COOKIE_NAME = 'reshans_admin_token';
 export const ADMIN_PASSCODE_COOKIE_NAME = 'reshans_admin_passcode';
+export const DEVICE_COOKIE_NAME = 'reshans_device_id';
 
-export type StatelessTokenType = 'customer' | 'admin' | 'admin_passcode';
+export type StatelessTokenType = 'customer' | 'admin' | 'admin_passcode' | 'device';
 
 export interface StatelessTokenPayload {
   sub?: string;

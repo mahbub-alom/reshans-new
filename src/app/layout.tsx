@@ -10,6 +10,11 @@ export const metadata: Metadata = {
   title: 'Reshans - Modern Fashion & Apparel Store',
   description:
     'Reshans luxury fashion and apparel ecommerce storefront with trending products, exclusive collections, and new arrivals.',
+  icons: {
+    icon: '/assets/logo/logo.png',
+    shortcut: '/assets/logo/logo.png',
+    apple: '/assets/logo/logo.png',
+  },
   openGraph: {
     title: 'Reshans - Modern Fashion & Apparel Store',
     description:

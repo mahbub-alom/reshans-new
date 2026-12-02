@@ -6,9 +6,11 @@ import {
   SESSION_TTL_SECONDS,
   createCustomerToken,
   getClientIp,
-  checkIpRateLimit,
-  recordFailedAttempt,
-  resetIpRateLimit,
+  checkDeviceRateLimit,
+  resetDeviceRateLimit,
+  attachDeviceCookie,
+  rateLimitBlockedResponse,
+  respondWithFailedAttempt,
   logSecurityEvent,
 } from '@/lib/auth';
 
@@ -16,27 +18,22 @@ export async function POST(request: Request) {
   const ip = getClientIp(request);
 
   try {
-    // 1. IP Rate Limiting & Temporary Block Evaluation
-    const ipCheck = await checkIpRateLimit(ip);
-    if (ipCheck.isBlocked) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: ipCheck.message,
-          blocked: true,
-        },
-        { status: 429 }
-      );
+    // 1. Per-device rate limit check (10 consecutive failures -> 20 min block for this device only)
+    const rateCheck = await checkDeviceRateLimit(request, 'customer_login');
+    if (rateCheck.isBlocked) {
+      return rateLimitBlockedResponse(rateCheck);
     }
 
     const body = await request.json();
     const { email, password } = body;
 
     if (!email || !password) {
-      await recordFailedAttempt(ip, 'Missing email or password on login');
-      return NextResponse.json(
-        { success: false, error: 'Email and password are required' },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_login',
+        'Missing email or password on customer login',
+        'Email and password are required',
+        400
       );
     }
 
@@ -48,7 +45,6 @@ export async function POST(request: Request) {
     });
 
     if (!user) {
-      const failStatus = await recordFailedAttempt(ip, `Failed login attempt for non-existing email ${normalizedEmail}`);
       await logSecurityEvent({
         eventType: 'LOGIN_FAILED',
         email: normalizedEmail,
@@ -56,37 +52,34 @@ export async function POST(request: Request) {
         details: 'User does not exist',
       });
 
-      if (failStatus.isBlocked) {
-        return NextResponse.json(
-          { success: false, error: failStatus.message, blocked: true },
-          { status: 429 }
-        );
-      }
-
-      return NextResponse.json(
-        { success: false, error: 'Invalid credentials. Please verify your email and password.' },
-        { status: 401 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_login',
+        `Failed login attempt for non-existing email ${normalizedEmail}`,
+        'Invalid credentials. Please verify your email and password.',
+        401
       );
     }
 
     // 2b. Strictly separate Customer login from Admin portal
     if (user.role !== 'CUSTOMER') {
-      return NextResponse.json(
-        { success: false, error: 'Please use the dedicated Admin Portal to sign in.' },
-        { status: 403 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_login',
+        `Non-customer login attempted on customer endpoint (${normalizedEmail})`,
+        'Please use the dedicated Admin Portal to sign in.',
+        403
       );
     }
 
-    // 3. Social account enforcement:
-    // If account was created through social login without password, reject password login
+    // 3. Social account enforcement
     if (user.authProvider !== 'LOCAL' && !user.password) {
-      await recordFailedAttempt(ip, `Password login attempted on ${user.authProvider} social account`);
-      return NextResponse.json(
-        {
-          success: false,
-          error: `This account was registered using ${user.authProvider}. Please sign in using your social account.`,
-        },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_login',
+        `Password login attempted on ${user.authProvider} social account`,
+        `This account was registered using ${user.authProvider}. Please sign in using your social account.`,
+        400
       );
     }
 
@@ -101,7 +94,6 @@ export async function POST(request: Request) {
     // 5. Compare secure password hash
     const isPasswordValid = await bcrypt.compare(password, user.password || '');
     if (!isPasswordValid) {
-      const failStatus = await recordFailedAttempt(ip, `Incorrect password for ${normalizedEmail}`);
       await logSecurityEvent({
         eventType: 'LOGIN_FAILED',
         email: normalizedEmail,
@@ -110,21 +102,17 @@ export async function POST(request: Request) {
         details: 'Invalid password provided',
       });
 
-      if (failStatus.isBlocked) {
-        return NextResponse.json(
-          { success: false, error: failStatus.message, blocked: true },
-          { status: 429 }
-        );
-      }
-
-      return NextResponse.json(
-        { success: false, error: 'Invalid credentials. Please verify your email and password.' },
-        { status: 401 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_login',
+        `Incorrect password for ${normalizedEmail}`,
+        'Invalid credentials. Please verify your email and password.',
+        401
       );
     }
 
-    // 6. Successful Authentication: Reset IP failure rate limit & Create stateless customer token
-    await resetIpRateLimit(ip);
+    // 6. Successful Authentication: Reset consecutive failure counter & Create stateless customer token
+    await resetDeviceRateLimit(request, 'customer_login');
     const sessionToken = await createCustomerToken(user);
 
     await logSecurityEvent({
@@ -135,7 +123,6 @@ export async function POST(request: Request) {
       details: `Successful login as ${user.role}`,
     });
 
-    // 7. Prepare response and set HTTP-only, Secure, SameSite Cookie
     const response = NextResponse.json({
       success: true,
       user: {
@@ -161,10 +148,10 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: SESSION_TTL_SECONDS, // 7 days
+      maxAge: SESSION_TTL_SECONDS,
     });
 
-    return response;
+    return attachDeviceCookie(response, rateCheck.newDeviceCookieValue);
   } catch (error: any) {
     console.error('Login error:', error);
     return NextResponse.json(

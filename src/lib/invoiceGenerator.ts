@@ -23,6 +23,8 @@ export const downloadOrderInvoice = (order: Order, formatPrice: (n: number) => s
 
   const formattedAddressHtml = fullAddressLines.join('<br/>');
 
+  const logoUrl = `${window.location.origin}/assets/logo/logo.png`;
+
   const itemsHtml = order.items
     .map(
       (it, idx) => `
@@ -74,7 +76,7 @@ export const downloadOrderInvoice = (order: Order, formatPrice: (n: number) => s
       <div class="invoice-box">
         <div class="header">
           <div>
-            <div class="brand">RESHANS<span>.</span></div>
+            <img src="${logoUrl}" alt="Reshans Logo" style="height: 44px; width: auto; object-fit: contain; display: block; margin-bottom: 6px;" />
             <div style="font-size: 12px; color: #666; margin-top: 4px;">Exclusive Apparel & Lifestyle Atelier</div>
             <div class="badge">Official Tax Invoice</div>
           </div>
@@ -161,9 +163,16 @@ export const downloadOrderInvoice = (order: Order, formatPrice: (n: number) => s
     printWindow.document.open();
     printWindow.document.write(invoiceHtml);
     printWindow.document.close();
-    printWindow.focus();
-    setTimeout(() => {
-      printWindow.print();
-    }, 350);
+    let printed = false;
+    const triggerPrint = () => {
+      if (printed) return;
+      printed = true;
+      try {
+        printWindow.focus();
+        printWindow.print();
+      } catch {}
+    };
+    printWindow.onload = triggerPrint;
+    setTimeout(triggerPrint, 600);
   }
 };

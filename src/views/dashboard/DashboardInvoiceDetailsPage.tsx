@@ -45,6 +45,8 @@ export const DashboardInvoiceDetailsPage: React.FC = () => {
       return;
     }
 
+    const logoUrl = `${window.location.origin}/assets/logo/logo.png`;
+
     const htmlContent = `
       <!DOCTYPE html>
       <html>
@@ -199,9 +201,8 @@ export const DashboardInvoiceDetailsPage: React.FC = () => {
         <body>
           <div class="header-bar">
             <div>
-              <div style="display:flex; align-items:center;">
-                <span class="brand-name">RESHANS</span>
-                <span class="brand-badge">Atelier</span>
+              <div style="display:flex; align-items:center; margin-bottom: 6px;">
+                <img src="${logoUrl}" alt="Reshans Logo" style="height: 42px; width: auto; object-fit: contain; display: block;" />
               </div>
               <p class="company-info">${settings?.address || 'Plot 29, Road 11, Gulshan 2, Dhaka 1212, Bangladesh'}</p>
               <p class="company-info">Hotline: ${settings?.phone || '+880 1700 000 000'} | ${settings?.email || 'concierge@reshans.com'}</p>
@@ -358,13 +359,12 @@ export const DashboardInvoiceDetailsPage: React.FC = () => {
           {/* Invoice Header: Company Branding & Invoice Metadata */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6 pb-8 border-b-2 border-brand-black">
             <div>
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-2xl sm:text-3xl font-extrabold font-satoshi-bold uppercase tracking-wider text-[#093624]">
-                  RESHANS
-                </span>
-                <span className="text-xs px-2 py-0.5 bg-[#F9F295] text-[#093624] font-bold uppercase tracking-widest">
-                  Atelier
-                </span>
+              <div className="mb-2">
+                <img
+                  src="/assets/logo/logo.png"
+                  alt="Reshans Logo"
+                  className="h-10 sm:h-11 w-auto object-contain"
+                />
               </div>
               <p className="text-xs text-brand-body leading-relaxed max-w-sm">
                 {settings?.address || 'Plot 29, Road 11, Gulshan 2, Dhaka 1212, Bangladesh'}

@@ -6,9 +6,11 @@ import {
   ADMIN_PASSCODE_TTL_SECONDS,
   createAdminPasscodeToken,
   getClientIp,
-  checkIpRateLimit,
-  recordFailedAttempt,
-  resetIpRateLimit,
+  checkDeviceRateLimit,
+  resetDeviceRateLimit,
+  attachDeviceCookie,
+  rateLimitBlockedResponse,
+  respondWithFailedAttempt,
   logSecurityEvent,
 } from '@/lib/auth';
 
@@ -18,12 +20,10 @@ export async function POST(request: Request) {
   const ip = getClientIp(request);
 
   try {
-    const ipCheck = await checkIpRateLimit(ip);
-    if (ipCheck.isBlocked) {
-      return NextResponse.json(
-        { success: false, error: ipCheck.message, blocked: true },
-        { status: 429 }
-      );
+    // 1. Per-device rate limit check (10 consecutive failures -> 20 min block for this device only)
+    const rateCheck = await checkDeviceRateLimit(request, 'admin_passcode');
+    if (rateCheck.isBlocked) {
+      return rateLimitBlockedResponse(rateCheck);
     }
 
     const body = await request.json();
@@ -31,9 +31,12 @@ export async function POST(request: Request) {
 
     const cleanPasscode = typeof passcode === 'string' ? passcode.trim() : '';
     if (!SIX_DIGIT_REGEX.test(cleanPasscode)) {
-      return NextResponse.json(
-        { success: false, error: 'Passcode must be exactly 6 numeric digits.' },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_passcode',
+        'Invalid 6-digit passcode format',
+        'Passcode must be exactly 6 numeric digits.',
+        400
       );
     }
 
@@ -48,9 +51,12 @@ export async function POST(request: Request) {
       if (confirmPasscode !== undefined) {
         const cleanConfirm = typeof confirmPasscode === 'string' ? confirmPasscode.trim() : '';
         if (cleanConfirm !== cleanPasscode) {
-          return NextResponse.json(
-            { success: false, error: 'Passcode and confirm passcode do not match.' },
-            { status: 400 }
+          return respondWithFailedAttempt(
+            request,
+            'admin_passcode',
+            'Passcode confirmation mismatch during setup',
+            'Passcode and confirm passcode do not match.',
+            400
           );
         }
       }
@@ -60,7 +66,7 @@ export async function POST(request: Request) {
         data: { passcodeHash: hashedPasscode },
       });
 
-      await resetIpRateLimit(ip);
+      await resetDeviceRateLimit(request, 'admin_passcode');
       const passcodeToken = await createAdminPasscodeToken();
 
       await logSecurityEvent({
@@ -86,45 +92,40 @@ export async function POST(request: Request) {
         maxAge: ADMIN_PASSCODE_TTL_SECONDS,
       });
 
-      return response;
+      return attachDeviceCookie(response, rateCheck.newDeviceCookieValue);
     }
 
     // Prevent overwriting an already-configured passcode via setup mode
     if (mode === 'setup') {
-      return NextResponse.json(
-        {
-          success: false,
-          passcodeConfigured: true,
-          error: 'An admin passcode is already configured. Please enter it to verify.',
-        },
-        { status: 409 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_passcode',
+        'Attempted setup overwrite on already configured passcode',
+        'An admin passcode is already configured. Please enter it to verify.',
+        409,
+        { passcodeConfigured: true }
       );
     }
 
     // CASE 2: Already configured in `admin_passcodes` table -> Verify against stored bcrypt hash
     const isMatch = await bcrypt.compare(cleanPasscode, existingPasscode!.passcodeHash);
     if (!isMatch) {
-      const failStatus = await recordFailedAttempt(ip, 'Invalid 6-digit admin passcode attempt');
       await logSecurityEvent({
         eventType: 'ADMIN_PASSCODE_FAILED',
         ipAddress: ip,
         details: 'Incorrect 6-digit admin passcode submitted',
       });
 
-      if (failStatus.isBlocked) {
-        return NextResponse.json(
-          { success: false, error: failStatus.message, blocked: true },
-          { status: 429 }
-        );
-      }
-
-      return NextResponse.json(
-        { success: false, error: 'Incorrect 6-digit passcode. Please try again.' },
-        { status: 401 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_passcode',
+        'Incorrect 6-digit admin passcode',
+        'Incorrect 6-digit passcode. Please try again.',
+        401
       );
     }
 
-    await resetIpRateLimit(ip);
+    await resetDeviceRateLimit(request, 'admin_passcode');
     const passcodeToken = await createAdminPasscodeToken();
 
     await logSecurityEvent({
@@ -150,7 +151,7 @@ export async function POST(request: Request) {
       maxAge: ADMIN_PASSCODE_TTL_SECONDS,
     });
 
-    return response;
+    return attachDeviceCookie(response, rateCheck.newDeviceCookieValue);
   } catch (error: any) {
     console.error('Admin passcode verification error:', error);
     return NextResponse.json(

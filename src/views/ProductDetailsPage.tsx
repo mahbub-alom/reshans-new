@@ -103,7 +103,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
     'description' | 'additional' | 'reviews' | 'question' | 'faq'
   >('description');
   const [isDescExpanded, setIsDescExpanded] = useState(false);
-  const [viewersCount, setViewersCount] = useState(28);
+  const [viewersCount, setViewersCount] = useState(1);
 
   useEffect(() => {
     const nextSizes = product.sizes && product.sizes.length > 0 ? product.sizes : ['XS', 'S', 'M', 'L', 'XL'];
@@ -165,17 +165,46 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
   // FAQ accordion state
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
-  // Simulated live viewers fluctuation
+  // Real-time live viewers tracking via Server-Sent Events (SSE)
   useEffect(() => {
-    const interval = setInterval(() => {
-      setViewersCount((prev) => {
-        const delta = Math.floor(Math.random() * 5) - 2;
-        const next = prev + delta;
-        return next >= 18 && next <= 45 ? next : 28;
-      });
-    }, 6000);
-    return () => clearInterval(interval);
-  }, []);
+    if (typeof window === 'undefined' || !product?.id) return;
+
+    let viewerId = '';
+    try {
+      viewerId = sessionStorage.getItem('reshans_viewer_id') || '';
+      if (!viewerId) {
+        viewerId =
+          typeof crypto !== 'undefined' && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `v-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        sessionStorage.setItem('reshans_viewer_id', viewerId);
+      }
+    } catch {
+      viewerId = `v-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    setViewersCount(1);
+    const streamUrl = `/api/products/${encodeURIComponent(product.id)}/viewers?stream=1&viewerId=${encodeURIComponent(viewerId)}`;
+    const eventSource = new EventSource(streamUrl);
+
+    const handleViewers = (e: MessageEvent) => {
+      try {
+        const data = JSON.parse(e.data);
+        if (typeof data?.count === 'number') {
+          setViewersCount(Math.max(1, data.count));
+        }
+      } catch {
+        // ignore malformed event
+      }
+    };
+
+    eventSource.addEventListener('viewers', handleViewers as EventListener);
+
+    return () => {
+      eventSource.removeEventListener('viewers', handleViewers as EventListener);
+      eventSource.close();
+    };
+  }, [product.id]);
 
   const inWishlist = isInWishlist(product.id);
 
@@ -434,12 +463,13 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
                 </button>
               </div>
 
-              {/* People viewing right now */}
+              {/* People viewing right now (Live dynamic count) */}
               <div className="flex items-center gap-2 py-2 px-3 rounded-xs bg-[#F9F9F9] border border-gray-100 text-xs text-[#141414] font-satoshi-med w-fit">
+              
                 <Eye size={15} className="text-[#093624]" />
                 <p>
-                  <strong className="text-[#093624] font-bold">{viewersCount}</strong> people
-                  are viewing this right now
+                  <strong className="text-[#093624] font-bold tabular-nums">{viewersCount}</strong>{' '}
+                  {viewersCount === 1 ? 'person is' : 'people are'} viewing this right now
                 </p>
               </div>
 
@@ -676,7 +706,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
               { key: 'description', label: 'Description' },
               { key: 'additional', label: 'Additional information' },
               { key: 'reviews', label: `Reviews (${reviewsList.length})` },
-              { key: 'question', label: 'Ask & Question' },
+              
               { key: 'faq', label: 'Faq' },
             ].map((tab) => (
               <button
@@ -851,52 +881,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
             </div>
           )}
 
-          {/* Tab 4: Ask & Question */}
-          {activeTab === 'question' && (
-            <div className="max-w-2xl mx-auto bg-white p-6 sm:p-10 border border-gray-200/80 rounded-xs space-y-4">
-              <div>
-                <h3 className="text-lg font-bold font-satoshi-bold text-[#141414] mb-1">
-                  Have a question about {product.name}?
-                </h3>
-                <p className="text-xs text-[#7A7A7A]">
-                  Our customer support team and master tailors typically respond within 2 hours.
-                </p>
-              </div>
-
-              <form onSubmit={handleQuestionSubmit} className="space-y-3">
-                <input
-                  type="text"
-                  placeholder="Your Name *"
-                  required
-                  value={questionName}
-                  onChange={(e) => setQuestionName(e.target.value)}
-                  className="w-full h-10 px-3 border border-gray-200 rounded-xs text-xs font-satoshi-med focus:outline-hidden focus:border-[#093624]"
-                />
-                <input
-                  type="email"
-                  placeholder="Your Email *"
-                  required
-                  value={questionEmail}
-                  onChange={(e) => setQuestionEmail(e.target.value)}
-                  className="w-full h-10 px-3 border border-gray-200 rounded-xs text-xs font-satoshi-med focus:outline-hidden focus:border-[#093624]"
-                />
-                <textarea
-                  rows={4}
-                  placeholder="What would you like to know about sizing, material, or delivery?"
-                  required
-                  value={questionText}
-                  onChange={(e) => setQuestionText(e.target.value)}
-                  className="w-full p-3 border border-gray-200 rounded-xs text-xs font-satoshi-med focus:outline-hidden focus:border-[#093624]"
-                />
-                <button
-                  type="submit"
-                  className="px-6 py-2.5 bg-[#093624] hover:bg-[#052216] text-[#F9F295] text-xs font-bold font-satoshi-bold uppercase tracking-wider rounded-xs cursor-pointer transition-colors"
-                >
-                  Send Question
-                </button>
-              </form>
-            </div>
-          )}
+         
 
           {/* Tab 5: FAQ Accordion */}
           {activeTab === 'faq' && (

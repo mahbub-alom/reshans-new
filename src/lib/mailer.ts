@@ -38,6 +38,8 @@ export function getMailTransporter() {
 export async function sendPasswordResetOtpEmail(toEmail: string, otp: string, customerName?: string) {
   const transporter = getMailTransporter();
   const from = process.env.SMTP_FROM || '"Reshans Atelier" <support@reshans.com>';
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+  const logoUrl = `${appUrl}/assets/logo/logo.png`;
 
   const htmlContent = `
     <!DOCTYPE html>
@@ -61,7 +63,7 @@ export async function sendPasswordResetOtpEmail(toEmail: string, otp: string, cu
       <body>
         <div class="container">
           <div class="header">
-            <h1>Reshans Atelier</h1>
+            <img src="${logoUrl}" alt="Reshans Atelier" style="height: 40px; width: auto; object-fit: contain; display: inline-block; filter: brightness(0) invert(1);" />
           </div>
           <div class="content">
             <h2 class="title">Password Reset Request</h2>

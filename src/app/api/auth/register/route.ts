@@ -6,9 +6,11 @@ import {
   SESSION_TTL_SECONDS,
   createCustomerToken,
   getClientIp,
-  checkIpRateLimit,
-  recordFailedAttempt,
-  resetIpRateLimit,
+  checkDeviceRateLimit,
+  resetDeviceRateLimit,
+  attachDeviceCookie,
+  rateLimitBlockedResponse,
+  respondWithFailedAttempt,
   logSecurityEvent,
 } from '@/lib/auth';
 
@@ -16,27 +18,22 @@ export async function POST(request: Request) {
   const ip = getClientIp(request);
 
   try {
-    // 1. IP Rate Limiting & Temporary Block Evaluation
-    const ipCheck = await checkIpRateLimit(ip);
-    if (ipCheck.isBlocked) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: ipCheck.message,
-          blocked: true,
-        },
-        { status: 429 }
-      );
+    // 1. Per-device rate limit check (10 consecutive failures -> 20 min block for this device only)
+    const rateCheck = await checkDeviceRateLimit(request, 'customer_register');
+    if (rateCheck.isBlocked) {
+      return rateLimitBlockedResponse(rateCheck);
     }
 
     const body = await request.json();
     const { name, email, password, phone } = body;
 
     if (!name || !email || !password) {
-      await recordFailedAttempt(ip, 'Missing required registration fields');
-      return NextResponse.json(
-        { success: false, error: 'Full name, email, and password are required' },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_register',
+        'Missing required registration fields',
+        'Full name, email, and password are required',
+        400
       );
     }
 
@@ -44,17 +41,23 @@ export async function POST(request: Request) {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     const normalizedEmail = email.trim().toLowerCase();
     if (!emailRegex.test(normalizedEmail)) {
-      return NextResponse.json(
-        { success: false, error: 'Please enter a valid email address.' },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_register',
+        `Invalid email format on registration: ${normalizedEmail}`,
+        'Please enter a valid email address.',
+        400
       );
     }
 
     // Password strength check
     if (password.length < 6) {
-      return NextResponse.json(
-        { success: false, error: 'Password must be at least 6 characters in length.' },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_register',
+        'Weak password on registration',
+        'Password must be at least 6 characters in length.',
+        400
       );
     }
 
@@ -65,18 +68,21 @@ export async function POST(request: Request) {
 
     if (existingUser) {
       if (existingUser.authProvider !== 'LOCAL') {
-        return NextResponse.json(
-          {
-            success: false,
-            error: `An account with this email is already registered via ${existingUser.authProvider}. Please log in with ${existingUser.authProvider}.`,
-          },
-          { status: 409 }
+        return respondWithFailedAttempt(
+          request,
+          'customer_register',
+          `Duplicate social email on registration: ${normalizedEmail}`,
+          `An account with this email is already registered via ${existingUser.authProvider}. Please log in with ${existingUser.authProvider}.`,
+          409
         );
       }
 
-      return NextResponse.json(
-        { success: false, error: 'An account with this email already exists. Please log in.' },
-        { status: 409 }
+      return respondWithFailedAttempt(
+        request,
+        'customer_register',
+        `Duplicate email on registration: ${normalizedEmail}`,
+        'An account with this email already exists. Please log in.',
+        409
       );
     }
 
@@ -84,7 +90,6 @@ export async function POST(request: Request) {
     const hashedPassword = await bcrypt.hash(password, 10);
 
     // 4. Create user with strictly CUSTOMER role (Normal User)
-    // No one can register directly as an Admin
     const newUser = await prisma.user.create({
       data: {
         name: name.trim(),
@@ -98,8 +103,8 @@ export async function POST(request: Request) {
       },
     });
 
-    // 5. Create stateless customer token
-    await resetIpRateLimit(ip);
+    // 5. Reset consecutive failure counter & Create stateless customer token
+    await resetDeviceRateLimit(request, 'customer_register');
     const sessionToken = await createCustomerToken(newUser);
 
     await logSecurityEvent({
@@ -131,7 +136,6 @@ export async function POST(request: Request) {
       { status: 201 }
     );
 
-    // 6. Set HTTP-only, Secure cookie
     response.cookies.set({
       name: SESSION_COOKIE_NAME,
       value: sessionToken,
@@ -139,10 +143,10 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: 7 * 24 * 60 * 60,
+      maxAge: SESSION_TTL_SECONDS,
     });
 
-    return response;
+    return attachDeviceCookie(response, rateCheck.newDeviceCookieValue);
   } catch (error: any) {
     console.error('Registration error:', error);
     return NextResponse.json(

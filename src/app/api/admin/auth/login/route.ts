@@ -9,9 +9,11 @@ import {
   createAdminToken,
   validateAdminPasscodeToken,
   getClientIp,
-  checkIpRateLimit,
-  recordFailedAttempt,
-  resetIpRateLimit,
+  checkDeviceRateLimit,
+  resetDeviceRateLimit,
+  attachDeviceCookie,
+  rateLimitBlockedResponse,
+  respondWithFailedAttempt,
   logSecurityEvent,
 } from '@/lib/auth';
 
@@ -19,13 +21,10 @@ export async function POST(request: Request) {
   const ip = getClientIp(request);
 
   try {
-    // 1. Check IP rate limit
-    const ipCheck = await checkIpRateLimit(ip);
-    if (ipCheck.isBlocked) {
-      return NextResponse.json(
-        { success: false, error: ipCheck.message, blocked: true },
-        { status: 429 }
-      );
+    // 1. Per-device rate limit check (10 consecutive failures -> 20 min block for this device only)
+    const rateCheck = await checkDeviceRateLimit(request, 'admin_login');
+    if (rateCheck.isBlocked) {
+      return rateLimitBlockedResponse(rateCheck);
     }
 
     // 2. Enforce admin security passcode verification before login
@@ -33,13 +32,13 @@ export async function POST(request: Request) {
     const passcodeCookie = cookieStore.get(ADMIN_PASSCODE_COOKIE_NAME)?.value;
     const passcodeValid = await validateAdminPasscodeToken(passcodeCookie);
     if (!passcodeValid) {
-      return NextResponse.json(
-        {
-          success: false,
-          passcodeRequired: true,
-          error: 'Security passcode verification is required before administrator login.',
-        },
-        { status: 403 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_login',
+        'Admin login attempted without passcode verification',
+        'Security passcode verification is required before administrator login.',
+        403,
+        { passcodeRequired: true }
       );
     }
 
@@ -47,10 +46,12 @@ export async function POST(request: Request) {
     const { email, password } = body;
 
     if (!email || !password) {
-      await recordFailedAttempt(ip, 'Missing email or password on admin login');
-      return NextResponse.json(
-        { success: false, error: 'Email and password are required.' },
-        { status: 400 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_login',
+        'Missing email or password on admin login',
+        'Email and password are required.',
+        400
       );
     }
 
@@ -62,7 +63,6 @@ export async function POST(request: Request) {
     });
 
     if (!admin) {
-      const failStatus = await recordFailedAttempt(ip, `Failed admin login for non-existent admin ${normalizedEmail}`);
       await logSecurityEvent({
         eventType: 'LOGIN_FAILED',
         email: normalizedEmail,
@@ -70,16 +70,12 @@ export async function POST(request: Request) {
         details: 'Admin account does not exist in admins table',
       });
 
-      if (failStatus.isBlocked) {
-        return NextResponse.json(
-          { success: false, error: failStatus.message, blocked: true },
-          { status: 429 }
-        );
-      }
-
-      return NextResponse.json(
-        { success: false, error: 'Invalid administrator credentials.' },
-        { status: 401 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_login',
+        `Failed admin login for non-existent email ${normalizedEmail}`,
+        'Invalid administrator credentials.',
+        401
       );
     }
 
@@ -92,7 +88,6 @@ export async function POST(request: Request) {
 
     const isPasswordValid = await bcrypt.compare(password, admin.password);
     if (!isPasswordValid) {
-      const failStatus = await recordFailedAttempt(ip, `Incorrect password for admin ${normalizedEmail}`);
       await logSecurityEvent({
         eventType: 'LOGIN_FAILED',
         email: normalizedEmail,
@@ -101,21 +96,17 @@ export async function POST(request: Request) {
         details: 'Invalid admin password provided',
       });
 
-      if (failStatus.isBlocked) {
-        return NextResponse.json(
-          { success: false, error: failStatus.message, blocked: true },
-          { status: 429 }
-        );
-      }
-
-      return NextResponse.json(
-        { success: false, error: 'Invalid administrator credentials.' },
-        { status: 401 }
+      return respondWithFailedAttempt(
+        request,
+        'admin_login',
+        `Incorrect password for admin ${normalizedEmail}`,
+        'Invalid administrator credentials.',
+        401
       );
     }
 
-    // 4. Issue stateless signed admin token (zero DB session storage)
-    await resetIpRateLimit(ip);
+    // 4. Issue stateless signed admin token and reset consecutive failure counter
+    await resetDeviceRateLimit(request, 'admin_login');
     const adminToken = await createAdminToken(admin);
 
     await logSecurityEvent({
@@ -142,7 +133,6 @@ export async function POST(request: Request) {
       message: 'Welcome back, Administrator!',
     });
 
-    // Set dedicated admin HttpOnly cookie
     response.cookies.set({
       name: ADMIN_SESSION_COOKIE_NAME,
       value: adminToken,
@@ -153,7 +143,6 @@ export async function POST(request: Request) {
       maxAge: SESSION_TTL_SECONDS,
     });
 
-    // Clear one-time passcode gate cookie after successful login
     response.cookies.set({
       name: ADMIN_PASSCODE_COOKIE_NAME,
       value: '',
@@ -164,7 +153,7 @@ export async function POST(request: Request) {
       maxAge: 0,
     });
 
-    return response;
+    return attachDeviceCookie(response, rateCheck.newDeviceCookieValue);
   } catch (error: any) {
     console.error('Admin login error:', error);
     return NextResponse.json(
