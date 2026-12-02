@@ -325,7 +325,7 @@ export const AdminProductsTab: React.FC = () => {
             <option value="all">All Pages</option>
             {PAGE_OPTIONS.map((pg) => (
               <option key={pg} value={pg}>
-                {pg} Page
+                {pg === 'Women' ? "Reshan's She" : pg} Page
               </option>
             ))}
           </select>
@@ -788,7 +788,7 @@ export const AdminProductsTab: React.FC = () => {
                     >
                       {PAGE_OPTIONS.map((pg) => (
                         <option key={pg} value={pg}>
-                          {pg}
+                          {pg === 'Women' ? "Reshan's She" : pg}
                         </option>
                       ))}
                     </select>

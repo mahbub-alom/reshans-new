@@ -102,20 +102,20 @@ export const Header: React.FC = () => {
               Men
             </Link>
 
-            {/* 3. Women */}
+            {/* 3. Reshan's She */}
             <Link
-              href="/women"
+              href="/reshans-she"
               onClick={(e) => {
                 e.preventDefault();
-                navigate('/women');
+                navigate('/reshans-she');
               }}
-              className={`text-[15px] transition-colors cursor-pointer py-1 ${
-                currentPath === '/women'
+              className={`text-[15px] transition-colors cursor-pointer py-1 whitespace-nowrap ${
+                currentPath === '/reshans-she' || currentPath === '/women'
                   ? 'text-[#093624] font-black'
                   : 'text-[#141414] hover:text-[#093624]'
               }`}
             >
-              Women
+              Reshan&apos;s She
             </Link>
 
             {/* 4. New Arrivals */}

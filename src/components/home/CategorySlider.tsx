@@ -38,7 +38,7 @@ const ORIGINAL_SLIDES = [
   },
   {
     id: 'cat-6',
-    title: 'Women’s Tops',
+    title: "Reshan's She Tops",
     categoryFilter: 'Tops',
     image: '/assets/img/fashion-2/category/cat-4.jpg',
   },

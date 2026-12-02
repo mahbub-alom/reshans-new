@@ -186,7 +186,7 @@ export const AdminCategoriesTab: React.FC = () => {
               <span>Product Categories ({categories.length})</span>
             </h3>
             <p className="text-xs text-brand-body font-satoshi">
-              Organize categories assigned to Shop, Men, Women, and Collections pages
+              Organize categories assigned to Shop, Men, Reshan&apos;s She, and Collections pages
             </p>
           </div>
 
@@ -200,7 +200,7 @@ export const AdminCategoriesTab: React.FC = () => {
               <option value="all">All Pages</option>
               {PAGE_OPTIONS.map((p) => (
                 <option key={p} value={p}>
-                  {p} Page
+                  {p === 'Women' ? "Reshan's She" : p} Page
                 </option>
               ))}
             </select>
@@ -242,7 +242,7 @@ export const AdminCategoriesTab: React.FC = () => {
                     </h4>
                     <div className="flex items-center gap-1 shrink-0">
                       <span className="text-[9px] font-satoshi-bold px-1.5 py-0.5 rounded-xs uppercase bg-gray-200 text-gray-800">
-                        {cat.page || 'Shop'}
+                        {cat.page === 'Women' ? "Reshan's She" : cat.page || 'Shop'}
                       </span>
                       <span
                         className={`text-[9px] font-satoshi-bold px-1.5 py-0.5 rounded-xs uppercase ${
@@ -383,7 +383,7 @@ export const AdminCategoriesTab: React.FC = () => {
                 >
                   {PAGE_OPTIONS.map((p) => (
                     <option key={p} value={p}>
-                      {p}
+                      {p === 'Women' ? "Reshan's She" : p}
                     </option>
                   ))}
                 </select>

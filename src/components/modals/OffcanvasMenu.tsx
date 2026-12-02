@@ -132,18 +132,18 @@ export const OffcanvasMenu: React.FC = () => {
               </Link>
             </div>
 
-            {/* 3. Women */}
+            {/* 3. Reshan's She */}
             <div className="border-b border-gray-100 py-2.5">
               <Link
-                href="/women"
+                href="/reshans-she"
                 onClick={(e) => {
                   e.preventDefault();
-                  navigate('/women');
+                  navigate('/reshans-she');
                   closeOffcanvas();
                 }}
                 className="block text-sm font-bold text-[#141414] hover:text-[#093624] transition-colors cursor-pointer"
               >
-                Women
+                Reshan&apos;s She
               </Link>
             </div>
 

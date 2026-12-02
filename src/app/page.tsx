@@ -160,6 +160,7 @@ export default function HomePage() {
       case '/men.html':
       case '/men-collection':
         return <MenPage />;
+      case '/reshans-she':
       case '/women':
       case '/women.html':
       case '/women-collection':
