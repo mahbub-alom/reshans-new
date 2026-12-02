@@ -48,7 +48,7 @@ interface CustomerAccount {
 }
 
 export const AdminCustomersTab: React.FC = () => {
-  const { formatPrice, showToast, authToken, navigate } = useShop();
+  const { formatPrice, showToast, adminAuthToken, navigate } = useShop();
   const [customers, setCustomers] = useState<CustomerAccount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -59,7 +59,7 @@ export const AdminCustomersTab: React.FC = () => {
     setIsLoading(true);
     try {
       const res = await fetch('/api/admin/users?type=customers', {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
         credentials: 'include',
       });
       const data = await res.json();

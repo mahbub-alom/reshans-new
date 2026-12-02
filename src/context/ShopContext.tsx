@@ -14,6 +14,7 @@ import {
   WebsiteBanner,
   WebsiteSettings,
   AdminProfile,
+  AdminUser,
   AuthUser,
 } from '../types';
 import { PRODUCTS } from '../data/products';
@@ -196,7 +197,7 @@ interface ShopContextType {
   settings: WebsiteSettings;
   updateSettings: (newSettings: Partial<WebsiteSettings>) => void;
 
-  // Authentication & Session
+  // Customer Authentication & Session
   currentUser: AuthUser | null;
   authToken: string | null;
   isAuthenticated: boolean;
@@ -214,6 +215,22 @@ interface ShopContextType {
     avatar?: string;
   }) => Promise<{ success: boolean; user?: AuthUser; error?: string }>;
   logoutUser: () => Promise<void>;
+
+  // Dedicated Admin Authentication & Passcode Gate
+  currentAdmin: AdminUser | null;
+  adminAuthToken: string | null;
+  isAdminAuthenticated: boolean;
+  adminAuthLoading: boolean;
+  adminPasscodeConfigured: boolean;
+  adminPasscodeVerified: boolean;
+  refreshAdminAuth: (silent?: boolean) => Promise<void>;
+  verifyAdminPasscode: (
+    passcode: string,
+    confirmPasscode?: string
+  ) => Promise<{ success: boolean; error?: string; passcodeConfigured?: boolean }>;
+  loginAdmin: (email: string, password: string) => Promise<{ success: boolean; error?: string; passcodeRequired?: boolean }>;
+  logoutAdmin: () => Promise<void>;
+  setAdminSessionToken: (token: string) => void;
 
   adminProfile: AdminProfile;
   updateAdminProfile: (profile: Partial<AdminProfile>) => void;
@@ -273,10 +290,17 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   const [settings, setSettings] = useState<WebsiteSettings>(initialSettings ?? INITIAL_SETTINGS);
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(INITIAL_ADMIN_PROFILE);
 
-  // Authentication State
+  // Customer Authentication State
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
+
+  // Dedicated Admin Authentication State
+  const [currentAdmin, setCurrentAdmin] = useState<AdminUser | null>(null);
+  const [adminAuthToken, setAdminAuthToken] = useState<string | null>(null);
+  const [adminAuthLoading, setAdminAuthLoading] = useState<boolean>(true);
+  const [adminPasscodeConfigured, setAdminPasscodeConfigured] = useState<boolean>(false);
+  const [adminPasscodeVerified, setAdminPasscodeVerified] = useState<boolean>(false);
 
   // Fetch global store settings, coupons, banners, and products dynamically from database on load
   useEffect(() => {
@@ -368,7 +392,52 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     fetchStoreSettingsCouponsAndBanners();
   }, []);
 
-  // Validate session on mount
+  const refreshAdminAuth = async (silent = false) => {
+    try {
+      if (!silent) {
+        setAdminAuthLoading(true);
+      }
+      const storedAdminToken =
+        typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null;
+      const res = await fetch('/api/admin/auth/me', {
+        headers: storedAdminToken ? { Authorization: `Bearer ${storedAdminToken}` } : {},
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (data.authenticated && data.admin) {
+        setCurrentAdmin(data.admin);
+        setAdminPasscodeConfigured(Boolean(data.passcodeConfigured));
+        setAdminPasscodeVerified(true);
+        setAdminProfile((prev) => ({
+          ...prev,
+          name: data.admin.name || prev.name,
+          email: data.admin.email || prev.email,
+          avatar: data.admin.avatar || prev.avatar,
+          role: data.admin.role || prev.role,
+        }));
+        if (storedAdminToken) setAdminAuthToken(storedAdminToken);
+      } else {
+        setCurrentAdmin(null);
+        setAdminAuthToken(null);
+        setAdminPasscodeConfigured(Boolean(data.passcodeConfigured));
+        setAdminPasscodeVerified(Boolean(data.passcodeVerified));
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('reshans_admin_auth_token');
+        }
+      }
+    } catch (err) {
+      console.warn('Admin auth check failed:', err);
+      setCurrentAdmin(null);
+      setAdminAuthToken(null);
+      setAdminPasscodeVerified(false);
+    } finally {
+      if (!silent) {
+        setAdminAuthLoading(false);
+      }
+    }
+  };
+
+  // Validate customer & admin auth on mount
   useEffect(() => {
     const checkCurrentSession = async () => {
       try {
@@ -394,6 +463,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     };
 
     checkCurrentSession();
+    refreshAdminAuth();
   }, []);
 
   // Real-time synchronization interval for return requests and orders (no manual page reload needed)
@@ -557,6 +627,103 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     }
   };
 
+  // Dedicated Admin Passcode & Auth Handlers
+  const verifyAdminPasscode = async (passcode: string, confirmPasscode?: string) => {
+    try {
+      const payload =
+        confirmPasscode !== undefined
+          ? { passcode, confirmPasscode, mode: 'setup' }
+          : { passcode, mode: 'verify' };
+
+      const res = await fetch('/api/admin/auth/passcode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (typeof data.passcodeConfigured === 'boolean') {
+          setAdminPasscodeConfigured(data.passcodeConfigured);
+        }
+        return {
+          success: false,
+          error: data.error || 'Invalid security passcode.',
+          passcodeConfigured: data.passcodeConfigured,
+        };
+      }
+      setAdminPasscodeConfigured(true);
+      setAdminPasscodeVerified(true);
+      showToast(data.message || 'Security passcode verified.');
+      return { success: true, passcodeConfigured: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Network error verifying passcode' };
+    }
+  };
+
+  const loginAdmin = async (email: string, password: string) => {
+    try {
+      const res = await fetch('/api/admin/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        if (data.passcodeRequired) {
+          setAdminPasscodeVerified(false);
+        }
+        return {
+          success: false,
+          error: data.error || 'Administrator login failed',
+          passcodeRequired: Boolean(data.passcodeRequired),
+        };
+      }
+      setCurrentAdmin(data.admin);
+      setAdminAuthToken(data.token);
+      setAdminPasscodeVerified(true);
+      setAdminProfile((prev) => ({
+        ...prev,
+        name: data.admin.name || prev.name,
+        email: data.admin.email || prev.email,
+        avatar: data.admin.avatar || prev.avatar,
+        role: data.admin.role || prev.role,
+      }));
+      localStorage.setItem('reshans_admin_auth_token', data.token);
+      showToast(data.message || 'Welcome back, Administrator!');
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err.message || 'Network error' };
+    }
+  };
+
+  const logoutAdmin = async () => {
+    try {
+      await fetch('/api/admin/auth/logout', {
+        method: 'POST',
+        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
+        credentials: 'include',
+      });
+    } catch (err) {
+      console.warn('Admin logout error:', err);
+    } finally {
+      setCurrentAdmin(null);
+      setAdminAuthToken(null);
+      setAdminPasscodeVerified(false);
+      localStorage.removeItem('reshans_admin_auth_token');
+      showToast('Signed out from Administrator Console.');
+      navigate('/admin/login');
+    }
+  };
+
+  const setAdminSessionToken = (token: string) => {
+    setAdminAuthToken(token);
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('reshans_admin_auth_token', token);
+    }
+  };
+
   // Initialize cart from localStorage (empty by default)
   const [cart, setCart] = useState<CartItem[]>(() => {
     try {
@@ -663,6 +830,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   const navigate = (path: string) => {
     const normalized = path.startsWith('/') ? path : `/${path}`;
     setCurrentPath(normalized);
+    if (normalized.startsWith('/admin')) {
+      refreshAdminAuth(true);
+    }
     if (typeof window !== 'undefined') {
       // Use standard pushState so URL bar shows real pathname without '#'
       if (window.location.pathname !== normalized) {
@@ -939,7 +1109,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
       note: payload.note,
     };
 
-    const isCurrentUserAdmin = currentUser?.role === 'ADMIN' || adminProfile?.role === 'ADMIN';
+    const isCurrentUserAdmin = currentUser?.role === 'ADMIN';
     if (isCurrentUserAdmin) {
       showToast("Admin can't make Order", 'error');
       return null as any;
@@ -1117,8 +1287,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          ...(adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {}),
         },
+        credentials: 'include',
         body: JSON.stringify(newProduct),
       });
       const data = await res.json();
@@ -1143,8 +1314,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          ...(adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {}),
         },
+        credentials: 'include',
         body: JSON.stringify({ id, ...updated }),
       });
     } catch (err) {
@@ -1159,7 +1331,8 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     try {
       await fetch(`/api/products?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
+        credentials: 'include',
       });
     } catch (err) {
       console.warn('Could not delete product from DB:', err);
@@ -1194,8 +1367,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          ...(adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {}),
         },
+        credentials: 'include',
         body: JSON.stringify({
           id,
           inStock,
@@ -1714,7 +1888,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   const updateSettings = async (newSettings: Partial<WebsiteSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
     try {
-      const storedToken = authToken || (typeof window !== 'undefined' ? localStorage.getItem('reshans_auth_token') : null);
+      const storedToken =
+        adminAuthToken ||
+        (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
       const res = await fetch('/api/settings', {
         method: 'PUT',
         headers: {
@@ -1846,13 +2022,24 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         currentUser,
         authToken,
         isAuthenticated: !!currentUser,
-        isAdmin: currentUser?.role === 'ADMIN',
+        isAdmin: !!currentAdmin,
         authLoading,
         loginUser,
         loginWithSocial,
         registerUser,
         updateUserProfile,
         logoutUser,
+        currentAdmin,
+        adminAuthToken,
+        isAdminAuthenticated: !!currentAdmin,
+        adminAuthLoading,
+        adminPasscodeConfigured,
+        adminPasscodeVerified,
+        refreshAdminAuth,
+        verifyAdminPasscode,
+        loginAdmin,
+        logoutAdmin,
+        setAdminSessionToken,
         adminProfile,
         updateAdminProfile,
       }}

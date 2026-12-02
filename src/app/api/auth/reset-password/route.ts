@@ -58,7 +58,7 @@ export async function POST(request: Request) {
     // Hash the new password with bcrypt
     const hashedPassword = await bcrypt.hash(newPassword, 10);
 
-    // Update password and clear OTP
+    // Update password, clear OTP, and bump tokenVersion
     await prisma.user.update({
       where: { id: user.id },
       data: {
@@ -66,6 +66,7 @@ export async function POST(request: Request) {
         resetOtp: null,
         resetOtpExpires: null,
         passwordResetReq: false,
+        tokenVersion: { increment: 1 },
       },
     });
 

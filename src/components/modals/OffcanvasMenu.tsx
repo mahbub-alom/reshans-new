@@ -24,11 +24,7 @@ export const OffcanvasMenu: React.FC = () => {
   const handleAccountClick = () => {
     closeOffcanvas();
     if (isAuthenticated) {
-      if (isAdmin) {
-        navigate('/admin');
-      } else {
-        navigate('/dashboard');
-      }
+      navigate('/dashboard');
     } else {
       navigate('/login');
     }
@@ -90,7 +86,7 @@ export const OffcanvasMenu: React.FC = () => {
               className="hover:underline cursor-pointer flex items-center gap-1"
             >
               <User size={13} className="text-[#093624]" />
-              <span>{isAuthenticated ? (isAdmin ? 'Admin' : 'Dashboard') : 'Account'}</span>
+              <span>{isAuthenticated ? 'Dashboard' : 'Account'}</span>
             </button>
             <span>·</span>
             <button

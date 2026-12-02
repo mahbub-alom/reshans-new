@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
 import {
   SESSION_COOKIE_NAME,
-  createSession,
+  SESSION_TTL_SECONDS,
+  createCustomerToken,
   getClientIp,
   checkIpRateLimit,
   recordFailedAttempt,
@@ -68,6 +69,14 @@ export async function POST(request: Request) {
       );
     }
 
+    // 2b. Strictly separate Customer login from Admin portal
+    if (user.role !== 'CUSTOMER') {
+      return NextResponse.json(
+        { success: false, error: 'Please use the dedicated Admin Portal to sign in.' },
+        { status: 403 }
+      );
+    }
+
     // 3. Social account enforcement:
     // If account was created through social login without password, reject password login
     if (user.authProvider !== 'LOCAL' && !user.password) {
@@ -114,9 +123,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // 6. Successful Authentication: Reset IP failure rate limit & Create dynamic session token
+    // 6. Successful Authentication: Reset IP failure rate limit & Create stateless customer token
     await resetIpRateLimit(ip);
-    const sessionToken = await createSession(user.id, request);
+    const sessionToken = await createCustomerToken(user);
 
     await logSecurityEvent({
       eventType: 'LOGIN_SUCCESS',
@@ -142,7 +151,7 @@ export async function POST(request: Request) {
         authProvider: user.authProvider,
       },
       token: sessionToken,
-      message: user.role === 'ADMIN' ? 'Welcome back, Administrator!' : 'Welcome back!',
+      message: 'Welcome back!',
     });
 
     response.cookies.set({
@@ -152,7 +161,7 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
-      maxAge: 7 * 24 * 60 * 60, // 7 days
+      maxAge: SESSION_TTL_SECONDS, // 7 days
     });
 
     return response;

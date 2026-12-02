@@ -2,9 +2,8 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import {
   SESSION_COOKIE_NAME,
-  invalidateSession,
   logSecurityEvent,
-  validateSessionToken,
+  validateCustomerToken,
   getClientIp,
 } from '@/lib/auth';
 
@@ -21,17 +20,16 @@ export async function POST(request: Request) {
     const token = headerToken || cookieToken;
 
     if (token) {
-      const user = await validateSessionToken(token);
+      const user = await validateCustomerToken(token);
       if (user) {
         await logSecurityEvent({
           eventType: 'LOGOUT',
           email: user.email,
           userId: user.id,
           ipAddress: getClientIp(request),
-          details: 'User logged out and session revoked',
+          details: 'Customer logged out',
         });
       }
-      await invalidateSession(token);
     }
 
     const response = NextResponse.json({

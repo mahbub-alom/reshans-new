@@ -1,8 +1,19 @@
-import { cookies, headers } from 'next/headers';
+import { cookies } from 'next/headers';
 import crypto from 'crypto';
 import prisma from './prisma';
+import {
+  SESSION_COOKIE_NAME,
+  ADMIN_SESSION_COOKIE_NAME,
+  ADMIN_PASSCODE_COOKIE_NAME,
+  signStatelessToken,
+  verifyStatelessToken,
+} from './token';
 
-export const SESSION_COOKIE_NAME = 'reshans_session_token';
+export {
+  SESSION_COOKIE_NAME,
+  ADMIN_SESSION_COOKIE_NAME,
+  ADMIN_PASSCODE_COOKIE_NAME,
+};
 
 // 1 Hour temporary IP block duration
 const BLOCK_DURATION_MS = 60 * 60 * 1000;
@@ -10,6 +21,9 @@ const BLOCK_DURATION_MS = 60 * 60 * 1000;
 const MAX_ATTEMPTS_BEFORE_BLOCK = 10;
 // Rolling evaluation window (10 minutes)
 const WINDOW_DURATION_MS = 10 * 60 * 1000;
+
+export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 days
+export const ADMIN_PASSCODE_TTL_SECONDS = 30 * 60; // 30 minutes
 
 export function getClientIp(req?: Request): string {
   if (req) {
@@ -29,7 +43,9 @@ export function getClientIp(req?: Request): string {
 /**
  * Check if the given IP address is currently blocked
  */
-export async function checkIpRateLimit(ip: string): Promise<{ isBlocked: boolean; message?: string; remainingMs?: number }> {
+export async function checkIpRateLimit(
+  ip: string
+): Promise<{ isBlocked: boolean; message?: string; remainingMs?: number }> {
   try {
     const record = await prisma.ipRateLimit.findUnique({
       where: { ipAddress: ip },
@@ -59,7 +75,10 @@ export async function checkIpRateLimit(ip: string): Promise<{ isBlocked: boolean
 /**
  * Record a suspicious or failed attempt against an IP address
  */
-export async function recordFailedAttempt(ip: string, reason = 'Repeated failed authentication'): Promise<{ isBlocked: boolean; message?: string }> {
+export async function recordFailedAttempt(
+  ip: string,
+  reason = 'Repeated failed authentication'
+): Promise<{ isBlocked: boolean; message?: string }> {
   try {
     const now = new Date();
     const record = await prisma.ipRateLimit.findUnique({
@@ -77,7 +96,6 @@ export async function recordFailedAttempt(ip: string, reason = 'Repeated failed 
       return { isBlocked: false };
     }
 
-    // Check if previous window expired
     const windowElapsed = now.getTime() - record.windowStart.getTime();
     let newAttempts = record.attempts + 1;
     let windowStart = record.windowStart;
@@ -98,7 +116,6 @@ export async function recordFailedAttempt(ip: string, reason = 'Repeated failed 
         },
       });
 
-      // Log security event
       await logSecurityEvent({
         eventType: 'IP_BLOCKED',
         ipAddress: ip,
@@ -134,7 +151,7 @@ export async function resetIpRateLimit(ip: string) {
     await prisma.ipRateLimit.deleteMany({
       where: { ipAddress: ip },
     });
-  } catch (err) {
+  } catch {
     // Ignore error
   }
 }
@@ -143,7 +160,16 @@ export async function resetIpRateLimit(ip: string) {
  * Record important security audits
  */
 export async function logSecurityEvent(params: {
-  eventType: 'LOGIN_SUCCESS' | 'LOGIN_FAILED' | 'LOGOUT' | 'REGISTER' | 'ROLE_CHANGE' | 'PASSWORD_RESET' | 'IP_BLOCKED';
+  eventType:
+    | 'LOGIN_SUCCESS'
+    | 'LOGIN_FAILED'
+    | 'LOGOUT'
+    | 'REGISTER'
+    | 'ROLE_CHANGE'
+    | 'PASSWORD_RESET'
+    | 'IP_BLOCKED'
+    | 'ADMIN_PASSCODE_SUCCESS'
+    | 'ADMIN_PASSCODE_FAILED';
   email?: string;
   userId?: string;
   ipAddress?: string;
@@ -165,91 +191,170 @@ export async function logSecurityEvent(params: {
 }
 
 /**
- * Generate secure cryptographically random session token
+ * Verify admin security passcode using constant-time SHA-256 comparison
  */
-export function generateSecureToken(): string {
-  return crypto.randomBytes(48).toString('base64url');
+export function verifyAdminPasscodeInput(inputPasscode: string): boolean {
+  const expected = process.env.ADMIN_PASSCODE || 'RESHANS2026';
+  const inputHash = crypto.createHash('sha256').update(inputPasscode.trim()).digest();
+  const expectedHash = crypto.createHash('sha256').update(expected.trim()).digest();
+  return crypto.timingSafeEqual(inputHash, expectedHash);
 }
 
 /**
- * Create server-side session and store in DB
+ * Create stateless signed token for a Customer (no DB session row stored)
  */
-export async function createSession(userId: string, req?: Request): Promise<string> {
-  const token = generateSecureToken();
-  const ipAddress = req ? getClientIp(req) : null;
-  const userAgent = req ? req.headers.get('user-agent') : null;
-  // Session valid for 7 days
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-  await prisma.session.create({
-    data: {
-      token,
-      userId,
-      ipAddress,
-      userAgent,
-      expiresAt,
+export async function createCustomerToken(user: { id: string; tokenVersion?: number }): Promise<string> {
+  return signStatelessToken(
+    {
+      sub: user.id,
+      tv: user.tokenVersion ?? 0,
+      type: 'customer',
     },
-  });
-
-  return token;
+    SESSION_TTL_SECONDS
+  );
 }
 
 /**
- * Validate session token against database and return user if active & valid
+ * Create stateless signed token for an Admin (no DB session row stored)
  */
-export async function validateSessionToken(token: string) {
-  if (!token) return null;
+export async function createAdminToken(admin: { id: string; tokenVersion?: number }): Promise<string> {
+  return signStatelessToken(
+    {
+      sub: admin.id,
+      tv: admin.tokenVersion ?? 0,
+      type: 'admin',
+    },
+    SESSION_TTL_SECONDS
+  );
+}
+
+/**
+ * Create stateless signed passcode-verified token for Admin Login Gate
+ */
+export async function createAdminPasscodeToken(): Promise<string> {
+  return signStatelessToken(
+    {
+      type: 'admin_passcode',
+    },
+    ADMIN_PASSCODE_TTL_SECONDS
+  );
+}
+
+/**
+ * Validate stateless Customer token and ensure user is active Customer with matching tokenVersion
+ */
+export async function validateCustomerToken(token: string | undefined | null) {
+  const payload = await verifyStatelessToken(token, 'customer');
+  if (!payload || !payload.sub) return null;
 
   try {
-    const session = await prisma.session.findUnique({
-      where: { token },
-      include: {
-        user: true,
-      },
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub },
     });
 
-    if (!session) return null;
+    if (!user) return null;
+    if (user.status === 'Blocked') return null;
+    if (user.role !== 'CUSTOMER') return null;
+    if ((user.tokenVersion ?? 0) !== (payload.tv ?? 0)) return null;
 
-    // Check expiration
-    if (session.expiresAt < new Date()) {
-      await prisma.session.delete({ where: { token } }).catch(() => {});
-      return null;
-    }
-
-    // Check user account status
-    if (session.user.status === 'Blocked') {
-      return null;
-    }
-
-    return session.user;
+    return user;
   } catch (err) {
-    console.error('Session validation error:', err);
+    console.error('Customer token validation error:', err);
     return null;
   }
 }
 
 /**
- * Invalidate a single session token (e.g. on logout)
+ * Validate stateless Admin token against separate `admins` table
  */
-export async function invalidateSession(token: string) {
+export async function validateAdminToken(token: string | undefined | null) {
+  const payload = await verifyStatelessToken(token, 'admin');
+  if (!payload || !payload.sub) return null;
+
   try {
-    await prisma.session.deleteMany({
-      where: { token },
+    const admin = await prisma.admin.findUnique({
+      where: { id: payload.sub },
     });
+
+    if (!admin) return null;
+    if (admin.status === 'Blocked') return null;
+    if ((admin.tokenVersion ?? 0) !== (payload.tv ?? 0)) return null;
+
+    return admin;
   } catch (err) {
+    console.error('Admin token validation error:', err);
+    return null;
+  }
+}
+
+/**
+ * Validate stateless Admin passcode-verified cookie
+ */
+export async function validateAdminPasscodeToken(token: string | undefined | null): Promise<boolean> {
+  const payload = await verifyStatelessToken(token, 'admin_passcode');
+  return !!payload;
+}
+
+/**
+ * Extract Bearer or cookie token from request for Customer routes
+ */
+export async function extractCustomerFromRequest(request: Request) {
+  const cookieStore = await cookies();
+  const cookieToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
+
+  const authHeader = request.headers.get('authorization');
+  const headerToken = authHeader?.startsWith('Bearer ')
+    ? authHeader.substring(7)
+    : authHeader;
+
+  const token = headerToken || cookieToken;
+  if (!token) return null;
+
+  return validateCustomerToken(token);
+}
+
+/**
+ * Extract Bearer or cookie token from request for Admin routes
+ */
+export async function extractAdminFromRequest(request: Request) {
+  const cookieStore = await cookies();
+  const cookieToken = cookieStore.get(ADMIN_SESSION_COOKIE_NAME)?.value;
+
+  const authHeader = request.headers.get('authorization');
+  const headerToken = authHeader?.startsWith('Bearer ')
+    ? authHeader.substring(7)
+    : authHeader;
+
+  const token = headerToken || cookieToken;
+  if (!token) return null;
+
+  return validateAdminToken(token);
+}
+
+/**
+ * Invalidate all stateless tokens for a customer by bumping tokenVersion
+ */
+export async function invalidateAllUserSessions(userId: string) {
+  try {
+    await prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    });
+  } catch {
     // Ignore error
   }
 }
 
 /**
- * Invalidate all sessions of a user (e.g. after password change or role modification)
+ * Invalidate all stateless tokens for an admin by bumping tokenVersion
  */
-export async function invalidateAllUserSessions(userId: string) {
+export async function invalidateAllAdminSessions(adminId: string) {
   try {
-    await prisma.session.deleteMany({
-      where: { userId },
+    await prisma.admin.update({
+      where: { id: adminId },
+      data: { tokenVersion: { increment: 1 } },
     });
-  } catch (err) {
+  } catch {
     // Ignore error
   }
 }

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
-import { SESSION_COOKIE_NAME, validateSessionToken } from '@/lib/auth';
+import { SESSION_COOKIE_NAME, validateCustomerToken } from '@/lib/auth';
 
 async function getAuthUserId(request: Request) {
   const cookieStore = await cookies();
@@ -15,7 +15,7 @@ async function getAuthUserId(request: Request) {
   const token = headerToken || cookieToken;
   if (!token) return null;
 
-  const user = await validateSessionToken(token);
+  const user = await validateCustomerToken(token);
   return user?.id || null;
 }
 

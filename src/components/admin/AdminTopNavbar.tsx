@@ -95,7 +95,7 @@ export const AdminTopNavbar: React.FC<AdminTopNavbarProps> = ({
   searchQuery,
   setSearchQuery,
 }) => {
-  const { navigate, orders, products, adminProfile, currentUser, logoutUser, formatPrice, showToast, refreshOrders } = useShop();
+  const { navigate, orders, products, adminProfile, logoutAdmin, formatPrice, showToast, refreshOrders } = useShop();
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [liveOrderToast, setLiveOrderToast] = useState<RealtimeOrderAlert | null>(null);
@@ -377,7 +377,7 @@ export const AdminTopNavbar: React.FC<AdminTopNavbarProps> = ({
                 <button
                   onClick={() => {
                     setIsProfileOpen(false);
-                    logoutUser();
+                    logoutAdmin();
                   }}
                   className="w-full text-left px-4 py-2 text-xs font-satoshi text-red-600 hover:bg-red-50 transition-colors cursor-pointer border-t border-gray-100 flex items-center justify-between"
                 >

@@ -16,6 +16,7 @@ export async function getStoreSettings(): Promise<WebsiteSettings> {
     if (settings && settings.length > 0) {
       const map: Record<string, unknown> = {};
       settings.forEach((s) => {
+        if (s.key.startsWith('admin_passcode')) return;
         const val = s.value;
         if (val === 'true') map[s.key] = true;
         else if (val === 'false') map[s.key] = false;

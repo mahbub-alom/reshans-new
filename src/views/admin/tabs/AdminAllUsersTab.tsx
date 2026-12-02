@@ -76,7 +76,7 @@ interface UserAccount {
 }
 
 export const AdminAllUsersTab: React.FC = () => {
-  const { formatPrice, showToast, authToken, currentUser, navigate } = useShop();
+  const { formatPrice, showToast, adminAuthToken } = useShop();
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -91,7 +91,6 @@ export const AdminAllUsersTab: React.FC = () => {
   const [tempPasswordModal, setTempPasswordModal] = useState<{ user: UserAccount; tempPass: string } | null>(null);
 
   // Custom Confirmation Modals (Replacing browser default alerts)
-  const [roleConfirmModal, setRoleConfirmModal] = useState<{ user: UserAccount; newRole: 'ADMIN' | 'CUSTOMER' } | null>(null);
   const [statusConfirmModal, setStatusConfirmModal] = useState<{ user: UserAccount; newStatus: 'Active' | 'Blocked' } | null>(null);
   const [isProcessingAction, setIsProcessingAction] = useState(false);
 
@@ -99,20 +98,15 @@ export const AdminAllUsersTab: React.FC = () => {
     setIsLoading(true);
     try {
       const res = await fetch('/api/admin/users?type=all', {
-        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
         credentials: 'include',
       });
       const data = await res.json();
       if (data.success && Array.isArray(data.users)) {
-        // Exclude currently logged-in Admin's own account so they don't accidentally modify themselves
-        const filtered = currentUser?.id
-          ? data.users.filter((u: UserAccount) => u.id !== currentUser.id && u.email !== currentUser.email)
-          : data.users;
-        setUsers(filtered);
+        setUsers(data.users);
 
-        // If a modal user is selected, refresh their reference
         if (selectedUser) {
-          const updatedSelected = filtered.find((u: UserAccount) => u.id === selectedUser.id);
+          const updatedSelected = data.users.find((u: UserAccount) => u.id === selectedUser.id);
           if (updatedSelected) setSelectedUser(updatedSelected);
         }
       } else if (data.error) {
@@ -127,72 +121,20 @@ export const AdminAllUsersTab: React.FC = () => {
 
   useEffect(() => {
     fetchUsers();
-  }, [currentUser?.id]);
+  }, []);
 
-  // 1. Promote to Admin or Demote to Customer execution
-  const executeRoleChange = async () => {
-    if (!roleConfirmModal) return;
-    const { user: targetUser, newRole } = roleConfirmModal;
-
-    if (currentUser && targetUser.id === currentUser.id) {
-      showToast('Security Error: You cannot modify your own role.');
-      setRoleConfirmModal(null);
-      return;
-    }
-
-    setIsProcessingAction(true);
-    try {
-      const res = await fetch('/api/admin/users', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          userId: targetUser.id,
-          action: 'CHANGE_ROLE',
-          role: newRole,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast(data.message || `User role updated to ${newRole}`);
-        setUsers((prev) =>
-          prev.map((u) => (u.id === targetUser.id ? { ...u, role: newRole } : u))
-        );
-        if (selectedUser && selectedUser.id === targetUser.id) {
-          setSelectedUser({ ...selectedUser, role: newRole });
-        }
-        setRoleConfirmModal(null);
-      } else {
-        showToast(data.error || 'Failed to update role');
-      }
-    } catch (err) {
-      showToast('Role update failed');
-    } finally {
-      setIsProcessingAction(false);
-    }
-  };
-
-  // 2. Block or Reactivate Account execution
+  // Block or Reactivate Account execution
   const executeStatusChange = async () => {
     if (!statusConfirmModal) return;
     const { user: targetUser, newStatus } = statusConfirmModal;
 
-    if (currentUser && targetUser.id === currentUser.id) {
-      showToast('Security Error: You cannot block your own account.');
-      setStatusConfirmModal(null);
-      return;
-    }
-
     setIsProcessingAction(true);
     try {
       const res = await fetch('/api/admin/users', {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          ...(adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({
@@ -221,7 +163,7 @@ export const AdminAllUsersTab: React.FC = () => {
     }
   };
 
-  // 3. Admin Change/Reset User Password (Mandatory: password cannot be blank)
+  // Admin Change/Reset User Password (Mandatory: password cannot be blank)
   const handlePasswordReset = async (targetUser: UserAccount, newPass: string) => {
     const trimmed = newPass.trim();
     if (!trimmed) {
@@ -240,7 +182,7 @@ export const AdminAllUsersTab: React.FC = () => {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
-          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+          ...(adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({
@@ -327,7 +269,7 @@ export const AdminAllUsersTab: React.FC = () => {
           <div>
             <div className="font-satoshi-bold text-base">Users & Access Control Management</div>
             <div className="text-xs text-white/70">
-              Manage all registered accounts, promote users to Admin, change passwords, block/unblock, and inspect full order performance history.
+              Manage registered customer accounts, change passwords, block/unblock, and inspect full order performance history.
             </div>
           </div>
         </div>
@@ -356,16 +298,6 @@ export const AdminAllUsersTab: React.FC = () => {
 
         <div className="flex items-center gap-3 flex-wrap">
           <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as any)}
-            className="px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] text-xs font-satoshi-bold rounded-xs text-[#141414] focus:outline-none focus:border-[#093624] cursor-pointer"
-          >
-            <option value="All">All Roles</option>
-            <option value="ADMIN">Admins Only</option>
-            <option value="CUSTOMER">Customers (Normal Users)</option>
-          </select>
-
-          <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as any)}
             className="px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] text-xs font-satoshi-bold rounded-xs text-[#141414] focus:outline-none focus:border-[#093624] cursor-pointer"
@@ -388,20 +320,19 @@ export const AdminAllUsersTab: React.FC = () => {
                 <th className="py-3 px-4">Account Status</th>
                 <th className="py-3 px-4">Orders (Received / Cancelled)</th>
                 <th className="py-3 px-4">Total Spent</th>
-                <th className="py-3 px-4 text-center">Admin Promotion</th>
                 <th className="py-3 px-4 text-center">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#EBEBEB]">
               {isLoading && users.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-gray-500 font-satoshi">
+                  <td colSpan={6} className="py-12 text-center text-gray-500 font-satoshi">
                     Loading users from database...
                   </td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-gray-500 font-satoshi">
+                  <td colSpan={6} className="py-12 text-center text-gray-500 font-satoshi">
                     No users matching criteria.
                   </td>
                 </tr>
@@ -502,29 +433,6 @@ export const AdminAllUsersTab: React.FC = () => {
                       {/* Total Spent */}
                       <td className="py-3.5 px-4 font-satoshi-bold text-[#093624]">
                         {formatPrice(u.totalSpent || 0)}
-                      </td>
-
-                      {/* Role Promotion Button (Opens Custom Modal) */}
-                      <td className="py-3.5 px-4 text-center">
-                        {u.role === 'CUSTOMER' ? (
-                          <button
-                            onClick={() => setRoleConfirmModal({ user: u, newRole: 'ADMIN' })}
-                            className="px-3 py-1 bg-[#093624] hover:bg-[#052216] text-[#F9F295] text-[11px] font-bold rounded-xs cursor-pointer transition-colors inline-flex items-center gap-1.5 shadow-2xs"
-                            title="Promote user to Admin"
-                          >
-                            <Shield size={12} />
-                            <span>Make Admin</span>
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => setRoleConfirmModal({ user: u, newRole: 'CUSTOMER' })}
-                            className="px-3 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold rounded-xs cursor-pointer transition-colors inline-flex items-center gap-1.5"
-                            title="Demote to Customer"
-                          >
-                            <UserCheck size={12} />
-                            <span>Demote to User</span>
-                          </button>
-                        )}
                       </td>
 
                       {/* Action Buttons: Password, Block/Unblock, View Profile */}
@@ -801,19 +709,7 @@ export const AdminAllUsersTab: React.FC = () => {
               {/* Quick Actions in Details Modal */}
               <div className="border-t border-[#EBEBEB] pt-4 space-y-3">
                 <div className="font-bold font-satoshi-bold text-xs text-[#141414]">Administrative Actions</div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    onClick={() =>
-                      setRoleConfirmModal({
-                        user: selectedUser,
-                        newRole: selectedUser.role === 'ADMIN' ? 'CUSTOMER' : 'ADMIN',
-                      })
-                    }
-                    className="py-2 px-3 border border-[#093624] text-[#093624] hover:bg-[#093624] hover:text-[#F9F295] font-bold rounded-xs transition-colors cursor-pointer text-center text-xs"
-                  >
-                    {selectedUser.role === 'ADMIN' ? 'Demote to Customer' : 'Make Admin'}
-                  </button>
-
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <button
                     onClick={() => {
                       setPasswordModalUser(selectedUser);
@@ -951,75 +847,7 @@ export const AdminAllUsersTab: React.FC = () => {
         </div>
       )}
 
-      {/* 7. CUSTOM PERMISSION MODAL: ROLE CHANGE (Make Admin / Demote to User) */}
-      {roleConfirmModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-5 bg-[#093624] text-white flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Shield size={18} className="text-[#F9F295]" />
-                <h3 className="text-sm font-bold font-satoshi-bold">
-                  {roleConfirmModal.newRole === 'ADMIN' ? 'Promote User to Admin' : 'Demote Admin to Customer'}
-                </h3>
-              </div>
-              <button
-                onClick={() => setRoleConfirmModal(null)}
-                className="p-1 text-white/70 hover:text-white rounded-xs hover:bg-white/10 cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="p-6 space-y-4 font-satoshi text-xs">
-              <div className="p-3 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs space-y-1">
-                <div className="font-bold text-[#141414] text-sm">{roleConfirmModal.user.name}</div>
-                <div className="text-gray-500">{roleConfirmModal.user.email}</div>
-                <div className="text-[11px] text-gray-600 pt-1">
-                  Current Role: <span className="font-bold">{roleConfirmModal.user.role}</span> → Target Role:{' '}
-                  <span className="font-bold text-[#093624]">{roleConfirmModal.newRole}</span>
-                </div>
-              </div>
-
-              <div className="text-gray-600 leading-relaxed text-xs">
-                {roleConfirmModal.newRole === 'ADMIN' ? (
-                  <p>
-                    Are you sure you want to grant <strong>Administrator Privileges</strong> to this account? This user will have full access to manage products, categories, orders, customers, and site settings.
-                  </p>
-                ) : (
-                  <p>
-                    Are you sure you want to demote this Administrator to a <strong>Normal Customer</strong>? Their admin panel access will be revoked immediately.
-                  </p>
-                )}
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2 border-t border-gray-100">
-                <button
-                  type="button"
-                  disabled={isProcessingAction}
-                  onClick={() => setRoleConfirmModal(null)}
-                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold rounded-xs cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  disabled={isProcessingAction}
-                  onClick={executeRoleChange}
-                  className="px-4 py-2 bg-[#093624] hover:bg-[#052216] text-[#F9F295] text-xs font-bold rounded-xs cursor-pointer transition-colors"
-                >
-                  {isProcessingAction
-                    ? 'Processing...'
-                    : roleConfirmModal.newRole === 'ADMIN'
-                    ? 'Yes, Make Admin'
-                    : 'Yes, Demote to User'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 8. CUSTOM PERMISSION MODAL: BLOCK / UNBLOCK ACCOUNT */}
+      {/* 7. CUSTOM PERMISSION MODAL: BLOCK / UNBLOCK ACCOUNT */}
       {statusConfirmModal && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
           <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
-import { SESSION_COOKIE_NAME, validateSessionToken } from '@/lib/auth';
+import { SESSION_COOKIE_NAME, validateCustomerToken } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
@@ -22,8 +22,8 @@ export async function GET(request: Request) {
       );
     }
 
-    // 2. Validate token against DB
-    const user = await validateSessionToken(token);
+    // 2. Validate stateless customer token
+    const user = await validateCustomerToken(token);
     if (!user) {
       return NextResponse.json(
         { success: false, authenticated: false, error: 'Invalid, expired, or revoked token' },

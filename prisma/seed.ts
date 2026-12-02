@@ -7,23 +7,28 @@ import { INITIAL_ORDERS, INITIAL_CUSTOMERS, INITIAL_COUPONS, INITIAL_REVIEWS, IN
 async function main() {
   console.log('🌱 Starting Reshans Fashion Atelier database seeding...');
 
-  // 1. Seed Users (Admin & Customer)
+  // 1. Seed Dedicated Admin Table & Customer Table separately
   const hashedAdminPassword = await bcrypt.hash('admin123', 10);
   const hashedCustomerPassword = await bcrypt.hash('customer123', 10);
 
-  const admin = await prisma.user.upsert({
+  const admin = await prisma.admin.upsert({
     where: { email: 'admin@reshans.com' },
     update: {},
     create: {
       name: 'Reshans Admin',
       email: 'admin@reshans.com',
       password: hashedAdminPassword,
-      role: Role.ADMIN,
+      role: 'SUPER_ADMIN',
       phone: '+880 1700 000 000',
       avatar: '/assets/img/others/dashboard-avater.jpg',
       city: 'Dhaka',
       status: 'Active',
     },
+  });
+
+  // Ensure legacy admin record is not kept in customer users table
+  await prisma.user.deleteMany({
+    where: { email: 'admin@reshans.com' },
   });
 
   const customer = await prisma.user.upsert({
@@ -41,7 +46,7 @@ async function main() {
     },
   });
 
-  console.log('👤 Users seeded:', { admin: admin.email, customer: customer.email });
+  console.log('👤 Accounts seeded:', { admin: admin.email, customer: customer.email });
 
   // 2. Seed Categories
   const categoriesData = [

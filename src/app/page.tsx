@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useShop } from '@/context/ShopContext';
 import { HeaderTop } from '@/components/layout/HeaderTop';
 import { Header } from '@/components/layout/Header';
@@ -54,28 +54,71 @@ import { CheckoutPage } from '@/views/CheckoutPage';
 import { OrderConfirmationPage } from '@/views/OrderConfirmationPage';
 import { TrackOrderPage } from '@/views/TrackOrderPage';
 import { AdminDashboardPage } from '@/views/admin/AdminDashboardPage';
+import { AdminLoginPage } from '@/views/admin/AdminLoginPage';
 
 export default function HomePage() {
-  const { currentPath, isAuthenticated, isAdmin, authLoading, navigate } = useShop();
+  const {
+    currentPath,
+    isAuthenticated,
+    authLoading,
+    isAdminAuthenticated,
+    adminAuthLoading,
+    navigate,
+  } = useShop();
 
-  // If in admin mode, enforce dynamic authorization:
-  // Admin dashboard requires valid authentication token AND ADMIN role.
-  // Direct redirect to /login without showing access restriction screens or extra steps.
-  if (currentPath.startsWith('/admin')) {
-    if (authLoading) {
+  const isAdminLoginRoute =
+    currentPath === '/admin/login' || currentPath.startsWith('/admin/login/');
+  const isAdminDashboardRoute =
+    !isAdminLoginRoute && (currentPath === '/admin' || currentPath.startsWith('/admin/'));
+  const isCustomerDashboardRoute =
+    currentPath.startsWith('/dashboard') || currentPath.startsWith('/dashboard-');
+
+  useEffect(() => {
+    if (isAdminLoginRoute && !adminAuthLoading && isAdminAuthenticated) {
+      navigate('/admin');
+    } else if (isAdminDashboardRoute && !adminAuthLoading && !isAdminAuthenticated) {
+      navigate('/admin/login');
+    } else if (isCustomerDashboardRoute && !authLoading && !isAuthenticated) {
+      navigate('/login');
+    }
+  }, [
+    isAdminLoginRoute,
+    isAdminDashboardRoute,
+    isCustomerDashboardRoute,
+    adminAuthLoading,
+    isAdminAuthenticated,
+    authLoading,
+    isAuthenticated,
+  ]);
+
+  // Dedicated Admin Login & Passcode Gate route (/admin/login)
+  if (isAdminLoginRoute) {
+    if (adminAuthLoading || isAdminAuthenticated) {
       return (
-        <div className="min-h-screen bg-[#F9F9F9] flex flex-col items-center justify-center p-6 text-center font-satoshi">
-          <div className="w-10 h-10 border-4 border-[#093624] border-t-transparent rounded-full animate-spin mb-4" />
-          <p className="text-sm font-semibold text-[#141414]">Verifying credentials...</p>
+        <div className="min-h-screen bg-[#071F15] flex flex-col items-center justify-center p-6 text-center font-satoshi">
+          <div className="w-10 h-10 border-4 border-[#F9F295] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm font-semibold text-white">Verifying administrator access...</p>
         </div>
       );
     }
 
-    if (!isAuthenticated || !isAdmin) {
-      if (typeof window !== 'undefined') {
-        navigate('/login');
-      }
-      return null;
+    return (
+      <div className="min-h-screen bg-[#071F15] antialiased selection:bg-[#093624] selection:text-[#F9F295]">
+        <AdminLoginPage />
+        <Toast />
+      </div>
+    );
+  }
+
+  // Dedicated Admin Console routes (/admin and /admin/*)
+  if (isAdminDashboardRoute) {
+    if (adminAuthLoading || !isAdminAuthenticated) {
+      return (
+        <div className="min-h-screen bg-[#F9F9F9] flex flex-col items-center justify-center p-6 text-center font-satoshi">
+          <div className="w-10 h-10 border-4 border-[#093624] border-t-transparent rounded-full animate-spin mb-4" />
+          <p className="text-sm font-semibold text-[#141414]">Verifying administrator credentials...</p>
+        </div>
+      );
     }
 
     return (
@@ -87,32 +130,15 @@ export default function HomePage() {
     );
   }
 
-  // Enforce customer dashboard authorization:
-  // Strictly for customers/normal users.
-  // Direct redirect to /login if unauthenticated or wrong credentials/role without restriction UI.
-  if (currentPath.startsWith('/dashboard') || currentPath.startsWith('/dashboard-')) {
-    if (authLoading) {
+  // Enforce customer dashboard authorization (strictly separated from admin auth)
+  if (isCustomerDashboardRoute) {
+    if (authLoading || !isAuthenticated) {
       return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center font-satoshi">
           <div className="w-10 h-10 border-4 border-[#093624] border-t-transparent rounded-full animate-spin mb-4" />
           <p className="text-sm font-semibold text-[#141414]">Verifying your session...</p>
         </div>
       );
-    }
-
-    if (!isAuthenticated) {
-      if (typeof window !== 'undefined') {
-        navigate('/login');
-      }
-      return null;
-    }
-
-    // Role boundary: Administrator accounts cannot access customer dashboard -> direct redirect to admin dashboard
-    if (isAdmin) {
-      if (typeof window !== 'undefined') {
-        navigate('/admin');
-      }
-      return null;
     }
   }
 

@@ -59,7 +59,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   isOpenMobile,
   onCloseMobile,
 }) => {
-  const { navigate, orders, products, reviews, returnRequests, adminProfile, logoutUser } = useShop();
+  const { navigate, orders, products, reviews, returnRequests, adminProfile, logoutAdmin } = useShop();
 
   // Dynamic counts for notification badges
   const pendingOrdersCount = orders.filter((o) => o.orderStatus === 'Pending' || o.orderStatus === 'Processing').length;
@@ -246,7 +246,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               </div>
             </div>
             <button
-              onClick={() => logoutUser()}
+              onClick={() => logoutAdmin()}
               title="Sign Out from Admin Panel"
               className="p-1.5 text-white/60 hover:text-red-300 hover:bg-white/10 rounded-xs transition-colors cursor-pointer"
             >

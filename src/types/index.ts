@@ -242,6 +242,17 @@ export interface AuthUser {
   status?: string;
 }
 
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  role: string;
+  avatar?: string;
+  phone?: string;
+  city?: string;
+  status?: string;
+}
+
 export interface AdminProfile {
   name: string;
   email: string;

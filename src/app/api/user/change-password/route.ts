@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
-import { SESSION_COOKIE_NAME, validateSessionToken } from '@/lib/auth';
+import { SESSION_COOKIE_NAME, validateCustomerToken } from '@/lib/auth';
 
 export async function POST(request: Request) {
   try {
@@ -20,7 +20,7 @@ export async function POST(request: Request) {
     let authUser: any = null;
 
     if (token) {
-      authUser = await validateSessionToken(token);
+      authUser = await validateCustomerToken(token);
       if (authUser) {
         targetUserId = authUser.id;
       }

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import {
   SESSION_COOKIE_NAME,
-  createSession,
+  createCustomerToken,
   getClientIp,
   checkIpRateLimit,
   recordFailedAttempt,
@@ -91,6 +91,13 @@ export async function POST(request: Request) {
       });
     }
 
+    if (user.role !== 'CUSTOMER') {
+      return NextResponse.json(
+        { success: false, error: 'Please use the dedicated Admin Portal to sign in.' },
+        { status: 403 }
+      );
+    }
+
     if (user.status === 'Blocked') {
       return NextResponse.json(
         { success: false, error: 'This account has been suspended. Please contact customer support.' },
@@ -98,9 +105,9 @@ export async function POST(request: Request) {
       );
     }
 
-    // 4. Create new dynamic session token
+    // 4. Create stateless customer token
     await resetIpRateLimit(ip);
-    const sessionToken = await createSession(user.id, request);
+    const sessionToken = await createCustomerToken(user);
 
     await logSecurityEvent({
       eventType: 'LOGIN_SUCCESS',

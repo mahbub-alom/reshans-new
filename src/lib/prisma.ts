@@ -43,7 +43,10 @@ function createPrismaClient(): PrismaClient {
   });
 }
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
+const cachedPrisma = globalForPrisma.prisma as (PrismaClient & { admin?: unknown; adminPasscode?: unknown }) | undefined;
+const hasLatestModels = Boolean(cachedPrisma?.admin && cachedPrisma?.adminPasscode);
+
+export const prisma = hasLatestModels && cachedPrisma ? cachedPrisma : createPrismaClient();
 
 if (process.env.NODE_ENV !== 'production') globalForPrisma.prisma = prisma;
 

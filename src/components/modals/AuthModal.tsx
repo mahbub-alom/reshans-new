@@ -31,8 +31,6 @@ export const AuthModal: React.FC = () => {
           if (returnUrl) {
             localStorage.removeItem('reshans_return_url');
             navigate(returnUrl);
-          } else if (email.toLowerCase().includes('admin')) {
-            navigate('/admin');
           } else {
             navigate('/dashboard');
           }

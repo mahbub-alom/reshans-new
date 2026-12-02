@@ -2,18 +2,10 @@ import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
 import { getStoreSettings } from '@/lib/settings';
-import { SESSION_COOKIE_NAME, validateSessionToken } from '@/lib/auth';
+import { extractAdminFromRequest } from '@/lib/auth';
 
 async function verifyAdminAuth(request: Request) {
-  const cookieStore = await cookies();
-  const cookieToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-  const authHeader = request.headers.get('authorization');
-  const headerToken = authHeader?.startsWith('Bearer ') ? authHeader.substring(7) : authHeader;
-  const token = headerToken || cookieToken;
-  if (!token) return null;
-  const user = await validateSessionToken(token);
-  if (!user || user.role !== 'ADMIN') return null;
-  return user;
+  return extractAdminFromRequest(request);
 }
 
 export async function GET() {
@@ -43,6 +35,7 @@ export async function PUT(request: Request) {
     if (process.env.DATABASE_URL) {
       try {
         for (const [key, value] of Object.entries(updates)) {
+          if (key.startsWith('admin_passcode')) continue;
           await prisma.setting.upsert({
             where: { key },
             update: { value: String(value) },

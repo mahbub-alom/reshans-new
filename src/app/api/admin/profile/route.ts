@@ -1,62 +1,30 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import bcrypt from 'bcryptjs';
-import { v2 as cloudinary } from 'cloudinary';
 import prisma from '@/lib/prisma';
 import {
-  SESSION_COOKIE_NAME,
-  validateSessionToken,
-  invalidateAllUserSessions,
-  invalidateSession,
+  ADMIN_SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
+  createAdminToken,
+  extractAdminFromRequest,
   logSecurityEvent,
   getClientIp,
 } from '@/lib/auth';
 
-// Configure cloudinary
-if (process.env.CLOUDINARY_URL) {
-  cloudinary.config({
-    cloudinary_url: process.env.CLOUDINARY_URL,
-  });
-}
-
-// Password Regex: min 8 chars, at least 1 uppercase, at least 1 lowercase, at least 1 special char
 export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]).{8,}$/;
 
-// Helper to authenticate caller as ADMIN
-async function authenticateAdmin(request: Request) {
-  const cookieStore = await cookies();
-  const cookieToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-  const authHeader = request.headers.get('authorization');
-  const headerToken = authHeader?.startsWith('Bearer ')
-    ? authHeader.substring(7)
-    : authHeader;
-
-  const token = headerToken || cookieToken;
-  if (!token) return null;
-
-  const user = await validateSessionToken(token);
-  if (!user || user.role !== 'ADMIN') return null;
-
-  return { user, token };
-}
-
-// GET: Fetch Admin's own profile and active devices/sessions
+// GET: Fetch Admin's own profile from dedicated `admins` table
 export async function GET(request: Request) {
   try {
-    const auth = await authenticateAdmin(request);
-    if (!auth) {
+    const admin = await extractAdminFromRequest(request);
+    if (!admin) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Admin access required' },
         { status: 403 }
       );
     }
 
-    const { user, token } = auth;
-
-    // Fetch fresh user details
-    const dbUser = await prisma.user.findUnique({
-      where: { id: user.id },
+    const dbAdmin = await prisma.admin.findUnique({
+      where: { id: admin.id },
       select: {
         id: true,
         name: true,
@@ -71,42 +39,16 @@ export async function GET(request: Request) {
       },
     });
 
-    if (!dbUser) {
+    if (!dbAdmin) {
       return NextResponse.json(
-        { success: false, error: 'User not found' },
+        { success: false, error: 'Administrator not found' },
         { status: 404 }
       );
     }
 
-    // Fetch active sessions for this admin
-    const sessions = await prisma.session.findMany({
-      where: {
-        userId: user.id,
-        expiresAt: { gt: new Date() },
-      },
-      orderBy: { createdAt: 'desc' },
-      select: {
-        id: true,
-        token: true,
-        ipAddress: true,
-        userAgent: true,
-        createdAt: true,
-        expiresAt: true,
-      },
-    });
-
-    const formattedSessions = sessions.map((s) => ({
-      id: s.id,
-      ipAddress: s.ipAddress || 'Unknown IP',
-      userAgent: s.userAgent || 'Unknown Device',
-      createdAt: s.createdAt,
-      isCurrent: s.token === token,
-    }));
-
     return NextResponse.json({
       success: true,
-      admin: dbUser,
-      sessions: formattedSessions,
+      admin: dbAdmin,
     });
   } catch (error: any) {
     console.error('Error fetching admin profile:', error);
@@ -117,28 +59,26 @@ export async function GET(request: Request) {
   }
 }
 
-// PUT: Update Admin profile (Name, Avatar, Password)
-// NOTE: Admin CANNOT change email! Console role option is removed.
+// PUT: Update Admin profile (Name, Avatar, Password, or invalidate all other tokens)
 export async function PUT(request: Request) {
   const ip = getClientIp(request);
 
   try {
-    const auth = await authenticateAdmin(request);
-    if (!auth) {
+    const admin = await extractAdminFromRequest(request);
+    if (!admin) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Admin access required' },
         { status: 403 }
       );
     }
 
-    const { user, token } = auth;
     const body = await request.json();
     const { action } = body;
 
     // ACTION 1: Update profile basic info (Name, Avatar)
     if (action === 'update_profile') {
       const { name, avatar } = body;
-      const updateData: any = {};
+      const updateData: Record<string, any> = {};
 
       if (name && typeof name === 'string' && name.trim()) {
         updateData.name = name.trim();
@@ -148,16 +88,15 @@ export async function PUT(request: Request) {
         updateData.avatar = avatar;
       }
 
-      // Explicitly reject any attempt to modify email
-      if (body.email && body.email !== user.email) {
+      if (body.email && body.email !== admin.email) {
         return NextResponse.json(
           { success: false, error: 'Admin email cannot be modified.' },
           { status: 400 }
         );
       }
 
-      const updatedUser = await prisma.user.update({
-        where: { id: user.id },
+      const updatedAdmin = await prisma.admin.update({
+        where: { id: admin.id },
         data: updateData,
         select: {
           id: true,
@@ -172,16 +111,16 @@ export async function PUT(request: Request) {
 
       await logSecurityEvent({
         eventType: 'ROLE_CHANGE',
-        userId: user.id,
-        email: user.email,
+        userId: admin.id,
+        email: admin.email,
         ipAddress: ip,
-        details: `Admin profile updated for ${user.email}`,
+        details: `Admin profile updated for ${admin.email}`,
       });
 
       return NextResponse.json({
         success: true,
         message: 'Admin profile updated successfully',
-        admin: updatedUser,
+        admin: updatedAdmin,
       });
     }
 
@@ -203,7 +142,6 @@ export async function PUT(request: Request) {
         );
       }
 
-      // Validate Password Regex: 8 chars min, 1 uppercase, 1 lowercase, 1 special character
       if (!PASSWORD_REGEX.test(newPassword)) {
         return NextResponse.json(
           {
@@ -215,20 +153,18 @@ export async function PUT(request: Request) {
         );
       }
 
-      // Fetch user with current password
-      const dbUser = await prisma.user.findUnique({
-        where: { id: user.id },
+      const dbAdmin = await prisma.admin.findUnique({
+        where: { id: admin.id },
       });
 
-      if (!dbUser || !dbUser.password) {
+      if (!dbAdmin) {
         return NextResponse.json(
-          { success: false, error: 'Password authentication not configured for this account' },
-          { status: 400 }
+          { success: false, error: 'Administrator account not found' },
+          { status: 404 }
         );
       }
 
-      // Verify current password
-      const isMatch = await bcrypt.compare(currentPassword, dbUser.password);
+      const isMatch = await bcrypt.compare(currentPassword, dbAdmin.password);
       if (!isMatch) {
         return NextResponse.json(
           { success: false, error: 'Incorrect current password' },
@@ -236,88 +172,79 @@ export async function PUT(request: Request) {
         );
       }
 
-      // Hash new password using bcrypt
       const hashedPassword = await bcrypt.hash(newPassword, 12);
 
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { password: hashedPassword },
-      });
-
-      await logSecurityEvent({
-        eventType: 'PASSWORD_RESET',
-        userId: user.id,
-        email: user.email,
-        ipAddress: ip,
-        details: `Admin ${user.email} changed their password securely`,
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: 'Password changed successfully',
-      });
-    }
-
-    // ACTION 3: Revoke a specific active device/session
-    if (action === 'revoke_session') {
-      const { sessionId } = body;
-      if (!sessionId) {
-        return NextResponse.json(
-          { success: false, error: 'Session ID is required' },
-          { status: 400 }
-        );
-      }
-
-      const sessionToRevoke = await prisma.session.findUnique({
-        where: { id: sessionId },
-      });
-
-      if (!sessionToRevoke || sessionToRevoke.userId !== user.id) {
-        return NextResponse.json(
-          { success: false, error: 'Session not found or not owned by you' },
-          { status: 404 }
-        );
-      }
-
-      await prisma.session.delete({
-        where: { id: sessionId },
-      });
-
-      await logSecurityEvent({
-        eventType: 'LOGOUT',
-        userId: user.id,
-        email: user.email,
-        ipAddress: ip,
-        details: `Revoked session ${sessionId}`,
-      });
-
-      return NextResponse.json({
-        success: true,
-        message: 'Device session revoked successfully',
-      });
-    }
-
-    // ACTION 4: Revoke ALL OTHER device sessions (Keep only current session)
-    if (action === 'revoke_other_sessions') {
-      await prisma.session.deleteMany({
-        where: {
-          userId: user.id,
-          token: { not: token },
+      const updatedAdmin = await prisma.admin.update({
+        where: { id: admin.id },
+        data: {
+          password: hashedPassword,
+          tokenVersion: { increment: 1 },
         },
       });
 
+      const refreshedToken = await createAdminToken(updatedAdmin);
+
       await logSecurityEvent({
-        eventType: 'LOGOUT',
-        userId: user.id,
-        email: user.email,
+        eventType: 'PASSWORD_RESET',
+        userId: admin.id,
+        email: admin.email,
         ipAddress: ip,
-        details: `Revoked all other active sessions for ${user.email}`,
+        details: `Admin ${admin.email} changed their password securely`,
       });
 
-      return NextResponse.json({
+      const response = NextResponse.json({
         success: true,
-        message: 'All other device sessions have been logged out successfully',
+        token: refreshedToken,
+        message: 'Password changed successfully',
       });
+
+      response.cookies.set({
+        name: ADMIN_SESSION_COOKIE_NAME,
+        value: refreshedToken,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: SESSION_TTL_SECONDS,
+      });
+
+      return response;
+    }
+
+    // ACTION 3: Stateless token rotation (Log out all other devices by bumping tokenVersion)
+    if (action === 'revoke_other_sessions') {
+      const updatedAdmin = await prisma.admin.update({
+        where: { id: admin.id },
+        data: { tokenVersion: { increment: 1 } },
+      });
+
+      const refreshedToken = await createAdminToken(updatedAdmin);
+
+      await logSecurityEvent({
+        eventType: 'LOGOUT',
+        userId: admin.id,
+        email: admin.email,
+        ipAddress: ip,
+        details: `Rotated stateless token version for ${admin.email}`,
+      });
+
+      const response = NextResponse.json({
+        success: true,
+        token: refreshedToken,
+        message: 'All other active sessions have been signed out.',
+      });
+
+      response.cookies.set({
+        name: ADMIN_SESSION_COOKIE_NAME,
+        value: refreshedToken,
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'lax',
+        path: '/',
+        maxAge: SESSION_TTL_SECONDS,
+      });
+
+      return response;
     }
 
     return NextResponse.json(

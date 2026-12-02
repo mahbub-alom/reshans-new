@@ -3,7 +3,8 @@ import bcrypt from 'bcryptjs';
 import prisma from '@/lib/prisma';
 import {
   SESSION_COOKIE_NAME,
-  createSession,
+  SESSION_TTL_SECONDS,
+  createCustomerToken,
   getClientIp,
   checkIpRateLimit,
   recordFailedAttempt,
@@ -97,9 +98,9 @@ export async function POST(request: Request) {
       },
     });
 
-    // 5. Create session token
+    // 5. Create stateless customer token
     await resetIpRateLimit(ip);
-    const sessionToken = await createSession(newUser.id, request);
+    const sessionToken = await createCustomerToken(newUser);
 
     await logSecurityEvent({
       eventType: 'REGISTER',

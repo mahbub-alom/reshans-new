@@ -45,6 +45,7 @@ model User {
   avatar           String?      @db.Text
   city             String?      @default("Dhaka")
   status           String       @default("Active") // Active, Blocked
+  tokenVersion     Int          @default(0)
   passwordResetReq Boolean      @default(false)
   resetOtp         String?
   resetOtpExpires  DateTime?
@@ -54,25 +55,35 @@ model User {
   orders           Order[]
   reviews          Review[]
   addresses        Address[]
-  sessions         Session[]
   returnRequests   ReturnRequest[]
 
   @@map("users")
 }
 
-model Session {
-  id        String   @id @default(uuid())
-  token     String   @unique @db.VarChar(255)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  ipAddress String?
-  userAgent String?  @db.Text
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+model Admin {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  password     String
+  avatar       String?  @db.Text
+  phone        String?
+  city         String?  @default("Dhaka")
+  role         String   @default("SUPER_ADMIN")
+  status       String   @default("Active") // Active, Blocked
+  tokenVersion Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  @@index([userId])
-  @@index([token])
-  @@map("sessions")
+  @@map("admins")
+}
+
+model AdminPasscode {
+  id           String   @id @default(uuid())
+  passcodeHash String   @db.Text
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("admin_passcodes")
 }
 
 model SecurityLog {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
-import { SESSION_COOKIE_NAME, validateSessionToken } from '@/lib/auth';
+import { SESSION_COOKIE_NAME, validateCustomerToken } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
@@ -22,7 +22,7 @@ export async function GET(request: Request) {
       );
     }
 
-    const user = await validateSessionToken(token);
+    const user = await validateCustomerToken(token);
     if (!user) {
       return NextResponse.json(
         { success: false, authenticated: false, error: 'Invalid or expired token' },
@@ -67,7 +67,7 @@ export async function PUT(request: Request) {
     let targetUserId: string | null = null;
 
     if (token) {
-      const user = await validateSessionToken(token);
+      const user = await validateCustomerToken(token);
       if (user) {
         targetUserId = user.id;
       }

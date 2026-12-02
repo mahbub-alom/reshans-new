@@ -1,10 +1,6 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { v2 as cloudinary } from 'cloudinary';
-import {
-  SESSION_COOKIE_NAME,
-  validateSessionToken,
-} from '@/lib/auth';
+import { extractAdminFromRequest } from '@/lib/auth';
 
 if (process.env.CLOUDINARY_URL) {
   cloudinary.config({
@@ -14,27 +10,9 @@ if (process.env.CLOUDINARY_URL) {
 
 const MAX_FILE_SIZE_BYTES = 2048 * 1024; 
 
-async function authenticateAdmin(request: Request) {
-  const cookieStore = await cookies();
-  const cookieToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-
-  const authHeader = request.headers.get('authorization');
-  const headerToken = authHeader?.startsWith('Bearer ')
-    ? authHeader.substring(7)
-    : authHeader;
-
-  const token = headerToken || cookieToken;
-  if (!token) return null;
-
-  const user = await validateSessionToken(token);
-  if (!user || user.role !== 'ADMIN') return null;
-
-  return user;
-}
-
 export async function POST(request: Request) {
   try {
-    const admin = await authenticateAdmin(request);
+    const admin = await extractAdminFromRequest(request);
     if (!admin) {
       return NextResponse.json(
         { success: false, error: 'Unauthorized: Admin access required' },

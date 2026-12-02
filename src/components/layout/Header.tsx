@@ -25,11 +25,7 @@ export const Header: React.FC = () => {
 
   const handleUserClick = () => {
     if (isAuthenticated) {
-      if (isAdmin) {
-        navigate('/admin');
-      } else {
-        navigate('/dashboard');
-      }
+      navigate('/dashboard');
     } else {
       navigate('/login');
     }
@@ -285,7 +281,7 @@ export const Header: React.FC = () => {
               onClick={handleUserClick}
               aria-label="User account"
               className="hidden lg:flex p-2 text-[#141414] hover:text-[#093624] hover:scale-105 transition-all cursor-pointer rounded-full hover:bg-gray-100/80"
-              title={isAuthenticated ? (isAdmin ? 'Admin Dashboard' : 'Customer Dashboard') : 'Sign In'}
+              title={isAuthenticated ? 'Customer Dashboard' : 'Sign In'}
             >
               <User size={20} />
             </button>

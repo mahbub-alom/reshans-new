@@ -4,12 +4,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
   User,
   Key,
-  Laptop,
   CheckCircle2,
   Save,
   Upload,
   Camera,
-  Trash2,
   LogOut,
   AlertCircle,
   Shield,
@@ -17,25 +15,17 @@ import {
 } from 'lucide-react';
 import { useShop } from '../../../context/ShopContext';
 
-interface SessionItem {
-  id: string;
-  ipAddress: string;
-  userAgent: string;
-  createdAt: string;
-  isCurrent: boolean;
-}
-
 export const AdminProfileTab: React.FC = () => {
-  const { adminProfile, updateAdminProfile, showToast, authToken, currentUser } = useShop();
+  const { adminProfile, updateAdminProfile, showToast, adminAuthToken, setAdminSessionToken } = useShop();
 
   const [name, setName] = useState(adminProfile.name || '');
   const [email, setEmail] = useState(adminProfile.email || '');
   const [avatar, setAvatar] = useState(adminProfile.avatar || '');
-  const [sessions, setSessions] = useState<SessionItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isSavingPass, setIsSavingPass] = useState(false);
+  const [isRotatingToken, setIsRotatingToken] = useState(false);
 
   // Password state
   const [passForm, setPassForm] = useState({
@@ -52,15 +42,17 @@ export const AdminProfileTab: React.FC = () => {
 
   const getAuthHeaders = () => {
     const headers: Record<string, string> = {};
-    const token = authToken || (typeof window !== 'undefined' ? localStorage.getItem('reshans_auth_token') : null);
+    const token =
+      adminAuthToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
     return headers;
   };
 
-  // Fetch Admin's own profile and active device sessions from backend API
-  const fetchProfileAndSessions = async () => {
+  // Fetch Admin's own profile from dedicated admin API
+  const fetchProfile = async () => {
     try {
       setIsLoading(true);
       const res = await fetch('/api/admin/profile', {
@@ -75,9 +67,6 @@ export const AdminProfileTab: React.FC = () => {
           setAvatar(data.admin.avatar);
           updateAdminProfile({ avatar: data.admin.avatar, name: data.admin.name, email: data.admin.email });
         }
-        if (data.sessions) {
-          setSessions(data.sessions);
-        }
       }
     } catch (err) {
       console.error('Error fetching admin profile:', err);
@@ -87,7 +76,7 @@ export const AdminProfileTab: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchProfileAndSessions();
+    fetchProfile();
   }, []);
 
   // Update name / avatar
@@ -242,6 +231,9 @@ export const AdminProfileTab: React.FC = () => {
         return;
       }
 
+      if (data.token) {
+        setAdminSessionToken(data.token);
+      }
       setPassForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
       showToast('Administrator password updated successfully!');
     } catch (err: any) {
@@ -251,41 +243,12 @@ export const AdminProfileTab: React.FC = () => {
     }
   };
 
-  // Revoke a specific device session
-  const handleRevokeSession = async (sessionId: string) => {
-    if (!confirm('Are you sure you want to log out this device?')) return;
-
-    try {
-      const res = await fetch('/api/admin/profile', {
-        method: 'PUT',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          action: 'revoke_session',
-          sessionId,
-        }),
-      });
-
-      const data = await res.json();
-      if (data.success) {
-        setSessions((prev) => prev.filter((s) => s.id !== sessionId));
-        showToast('Device session logged out successfully.');
-      } else {
-        showToast(data.error || 'Could not revoke session');
-      }
-    } catch (err: any) {
-      showToast('Error revoking device session');
-    }
-  };
-
-  // Revoke ALL OTHER device sessions (keep current device logged in)
+  // Rotate stateless token version (logs out all other devices without DB session rows)
   const handleRevokeOtherSessions = async () => {
-    if (!confirm('Log out of all other devices except this current session?')) return;
+    if (!confirm('Sign out all other devices except this current browser?')) return;
 
     try {
+      setIsRotatingToken(true);
       const res = await fetch('/api/admin/profile', {
         method: 'PUT',
         headers: {
@@ -300,13 +263,17 @@ export const AdminProfileTab: React.FC = () => {
 
       const data = await res.json();
       if (data.success) {
-        setSessions((prev) => prev.filter((s) => s.isCurrent));
-        showToast('All other devices have been logged out.');
+        if (data.token) {
+          setAdminSessionToken(data.token);
+        }
+        showToast('All other devices have been signed out.');
       } else {
         showToast(data.error || 'Failed to revoke other sessions');
       }
     } catch (err: any) {
       showToast('Error revoking other sessions');
+    } finally {
+      setIsRotatingToken(false);
     }
   };
 
@@ -574,116 +541,47 @@ export const AdminProfileTab: React.FC = () => {
         </form>
       </div>
 
-      {/* 3. Active Devices & Multi-Device Logout Management (2FA Removed) */}
-      <div className="bg-white border border-[#EBEBEB] p-5 sm:p-6 rounded-xs shadow-2xs space-y-5">
+      {/* 3. Stateless Admin Auth & Multi-Device Token Rotation */}
+      <div className="bg-white border border-[#EBEBEB] p-5 sm:p-6 rounded-xs shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#EBEBEB]">
           <div className="flex items-center gap-2">
-            <Laptop size={18} className="text-[#093624]" />
+            <Shield size={18} className="text-[#093624]" />
             <div>
               <h3 className="text-base font-bold font-satoshi-bold text-[#141414]">
-                Active Devices & Sessions
+                Stateless Session Security
               </h3>
               <p className="text-xs text-brand-body">
-                Manage signed-in devices authorized to access your Administrator Console
+                Authentication uses signed HttpOnly tokens without storing session rows in the database
               </p>
             </div>
           </div>
 
-          {sessions.filter((s) => !s.isCurrent).length > 0 && (
-            <button
-              type="button"
-              onClick={handleRevokeOtherSessions}
-              className="px-3 py-1.5 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xs font-satoshi-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto"
-            >
-              <LogOut size={13} />
-              <span>Log Out All Other Devices</span>
-            </button>
-          )}
+          <button
+            type="button"
+            disabled={isRotatingToken || isLoading}
+            onClick={handleRevokeOtherSessions}
+            className="px-3.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-xs font-satoshi-bold text-[11px] uppercase tracking-wider flex items-center gap-1.5 transition-colors cursor-pointer self-start sm:self-auto disabled:opacity-50"
+          >
+            <LogOut size={13} />
+            <span>{isRotatingToken ? 'Signing Out...' : 'Sign Out All Other Devices'}</span>
+          </button>
         </div>
 
-        {isLoading ? (
-          <div className="py-8 flex flex-col items-center justify-center text-gray-400 gap-2">
-            <Loader2 size={24} className="animate-spin text-[#093624]" />
-            <span className="text-xs">Loading active device sessions...</span>
+        <div className="p-3.5 bg-[#F9F295]/20 border border-[#093624]/30 rounded-xs flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-8 h-8 rounded-full bg-[#093624] text-[#F9F295] flex items-center justify-center shrink-0">
+              <CheckCircle2 size={16} />
+            </div>
+            <div>
+              <div className="font-satoshi-bold text-[#141414] text-xs">
+                Current Administrator Session Active
+              </div>
+              <div className="text-[11px] text-gray-600 mt-0.5">
+                Protected by Passcode Gate + Dedicated Admin Table + Signed Stateless Cookie
+              </div>
+            </div>
           </div>
-        ) : sessions.length === 0 ? (
-          <div className="p-4 text-center text-gray-500 bg-gray-50 rounded-xs">
-            No active sessions found.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {sessions.map((s) => {
-              const formattedDate = new Date(s.createdAt).toLocaleString('en-US', {
-                dateStyle: 'medium',
-                timeStyle: 'short',
-              });
-
-              // Parse user-agent briefly for nicer display
-              let deviceTitle = 'Web Browser Session';
-              if (s.userAgent.includes('Windows')) deviceTitle = 'Windows PC';
-              else if (s.userAgent.includes('Macintosh') || s.userAgent.includes('Mac OS')) deviceTitle = 'macOS Desktop';
-              else if (s.userAgent.includes('iPhone')) deviceTitle = 'Apple iPhone';
-              else if (s.userAgent.includes('Android')) deviceTitle = 'Android Device';
-              else if (s.userAgent.includes('Linux')) deviceTitle = 'Linux System';
-
-              let browser = 'Browser';
-              if (s.userAgent.includes('Edg/')) browser = 'Microsoft Edge';
-              else if (s.userAgent.includes('Chrome/')) browser = 'Google Chrome';
-              else if (s.userAgent.includes('Safari/') && !s.userAgent.includes('Chrome')) browser = 'Apple Safari';
-              else if (s.userAgent.includes('Firefox/')) browser = 'Mozilla Firefox';
-
-              return (
-                <div
-                  key={s.id}
-                  className={`p-3.5 border rounded-xs flex items-center justify-between gap-3 ${
-                    s.isCurrent
-                      ? 'bg-[#F9F295]/20 border-[#093624]/40 ring-1 ring-[#093624]/20'
-                      : 'bg-[#F9F9F9] border-[#EBEBEB]'
-                  }`}
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    <div
-                      className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                        s.isCurrent ? 'bg-[#093624] text-[#F9F295]' : 'bg-gray-200 text-gray-700'
-                      }`}
-                    >
-                      <Laptop size={16} />
-                    </div>
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-satoshi-bold text-[#141414] text-xs">
-                          {deviceTitle} • {browser}
-                        </span>
-                        {s.isCurrent && (
-                          <span className="text-[9px] font-satoshi-bold text-[#093624] bg-[#F9F295] px-2 py-0.5 rounded-xs uppercase tracking-wider">
-                            Current Device
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-gray-500 mt-0.5 flex items-center gap-2 flex-wrap">
-                        <span>IP: {s.ipAddress}</span>
-                        <span>•</span>
-                        <span>Signed in: {formattedDate}</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {!s.isCurrent && (
-                    <button
-                      type="button"
-                      onClick={() => handleRevokeSession(s.id)}
-                      className="px-2.5 py-1 bg-white hover:bg-red-50 text-red-600 border border-gray-200 hover:border-red-200 rounded-xs text-[10px] font-satoshi-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-1 shrink-0"
-                    >
-                      <Trash2 size={11} />
-                      <span>Log Out</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+        </div>
       </div>
     </div>
   );
