@@ -173,6 +173,7 @@ model Product {
   reviewsCount  Int         @default(0)
   frontImage    String      @db.Text
   backImage     String?     @db.Text
+  video         String?     @db.Text
   inStock       Boolean     @default(true)
   stockCount    Int         @default(20)
   isTrending    Boolean     @default(false)

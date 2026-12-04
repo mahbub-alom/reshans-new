@@ -8,8 +8,10 @@ import {
   Trash2,
   AlertCircle,
   Image as ImageIcon,
+  Video,
   Upload,
   Loader2,
+  X,
 } from 'lucide-react';
 import { Product } from '../../../types';
 import { useShop } from '../../../context/ShopContext';
@@ -41,28 +43,31 @@ export const AdminProductsTab: React.FC = () => {
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
   // Cloudinary upload state
-  const [isUploading, setIsUploading] = useState(false);
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
-  // Form State
+  // Form State (empty by default so Add Product only shows placeholders)
   const initialForm = {
     name: '',
-    page: 'Shop' as 'Shop' | 'Men' | 'Women' | 'Collections',
+    page: '' as '' | 'Shop' | 'Men' | 'Women' | 'Collections',
     category: '',
     categoryId: '',
-    brand: brands[0]?.name || 'Reshans Atelier',
-    price: 3500,
-    originalPrice: 4200,
-    discount: '-15%',
-    badge: 'new' as 'new' | 'hot' | 'sale' | undefined,
+    brand: '',
+    price: '' as number | '',
+    originalPrice: '' as number | '',
+    discount: '',
+    badge: undefined as 'new' | 'hot' | 'sale' | undefined,
     frontImage: '',
     backImage: '',
-    description: 'Artisanal garment handcrafted from premium organic fibers tailored for modern elegance.',
-    fabric: '100% Cotton',
-    fit: 'Regular Fit',
-    sizes: ['S', 'M', 'L', 'XL'],
+    video: '',
+    description: '',
+    fabric: '',
+    fit: '',
+    sizes: [] as string[],
     inStock: true,
-    stockCount: 30,
+    stockCount: '' as number | '',
     isTrending: true,
     isBestSeller: false,
     isNewArrival: true,
@@ -71,20 +76,15 @@ export const AdminProductsTab: React.FC = () => {
   const [formData, setFormData] = useState(initialForm);
 
   // Active categories filtered by currently selected page in form
-  const pageCategories = categories.filter(
-    (c) => (c.page || 'Shop').toLowerCase() === formData.page.toLowerCase()
-  );
+  const pageCategories = formData.page
+    ? categories.filter(
+        (c) => (c.page || 'Shop').toLowerCase() === formData.page.toLowerCase()
+      )
+    : [];
 
   const handleOpenAdd = () => {
     setEditingProduct(null);
-    const initialPage = 'Shop';
-    const firstCat = categories.find((c) => (c.page || 'Shop') === initialPage);
-    setFormData({
-      ...initialForm,
-      page: initialPage,
-      category: firstCat?.name || '',
-      categoryId: firstCat?.id || '',
-    });
+    setFormData(initialForm);
     setIsModalOpen(true);
   };
 
@@ -99,19 +99,20 @@ export const AdminProductsTab: React.FC = () => {
       page: prodPage,
       category: matchedCat?.name || prod.category || '',
       categoryId: matchedCat?.id || prod.categoryId || '',
-      brand: prod.brand || brands[0]?.name || 'Reshans Atelier',
+      brand: prod.brand || '',
       price: prod.price,
-      originalPrice: prod.originalPrice || prod.price,
+      originalPrice: prod.originalPrice || '',
       discount: prod.discount || '',
       badge: prod.badge,
       frontImage: prod.frontImage,
       backImage: prod.backImage || prod.frontImage,
-      description: prod.description,
-      fabric: prod.fabric || '100% Cotton',
-      fit: prod.fit || 'Regular Fit',
-      sizes: prod.sizes || ['S', 'M', 'L', 'XL'],
+      video: prod.video || '',
+      description: prod.description || '',
+      fabric: prod.fabric || '',
+      fit: prod.fit || '',
+      sizes: prod.sizes || [],
       inStock: prod.inStock,
-      stockCount: prod.stockCount !== undefined ? prod.stockCount : 25,
+      stockCount: prod.stockCount !== undefined ? prod.stockCount : '',
       isTrending: !!prod.isTrending,
       isBestSeller: !!prod.isBestSeller,
       isNewArrival: !!prod.isNewArrival,
@@ -120,8 +121,16 @@ export const AdminProductsTab: React.FC = () => {
   };
 
   // Handle Page Change in Product Form
-  const handlePageChange = (newPage: 'Shop' | 'Men' | 'Women' | 'Collections') => {
-    // When the selected page changes, reset the previously selected category and load the relevant categories
+  const handlePageChange = (newPage: '' | 'Shop' | 'Men' | 'Women' | 'Collections') => {
+    if (!newPage) {
+      setFormData((prev) => ({
+        ...prev,
+        page: '',
+        category: '',
+        categoryId: '',
+      }));
+      return;
+    }
     const relevantCats = categories.filter(
       (c) => (c.page || 'Shop').toLowerCase() === newPage.toLowerCase()
     );
@@ -146,17 +155,26 @@ export const AdminProductsTab: React.FC = () => {
     }));
   };
 
-  // Handle Cloudinary Image Upload
+  // Handle Cloudinary Image Upload (Max 2048 KB)
   const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file');
+      showToast('Please select a valid image file (PNG, JPG, WEBP).', 'error');
       return;
     }
 
-    setIsUploading(true);
+    if (file.size > 2048 * 1024) {
+      showToast(
+        `Image exceeds 2048 KB limit (${(file.size / 1024).toFixed(0)} KB).`,
+        'error'
+      );
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    setIsUploadingImage(true);
     try {
       const uploadData = new FormData();
       uploadData.append('file', file);
@@ -173,59 +191,118 @@ export const AdminProductsTab: React.FC = () => {
           frontImage: data.url,
           backImage: prev.backImage || data.url,
         }));
-        showToast('Product image uploaded to Cloudinary!');
+        showToast('Product image uploaded!');
       } else {
-        showToast(data.error || 'Failed to upload image');
+        showToast(data.error || 'Failed to upload image', 'error');
       }
     } catch (err: any) {
-      showToast(err.message || 'Image upload error');
+      showToast(err.message || 'Image upload error', 'error');
     } finally {
-      setIsUploading(false);
+      setIsUploadingImage(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  // Handle Cloudinary Video Upload (Max 25 MB)
+  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith('video/')) {
+      showToast('Please select a valid video file (MP4, WEBM, MOV).', 'error');
+      return;
+    }
+
+    if (file.size > 25 * 1024 * 1024) {
+      showToast(
+        `Video exceeds 25 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`,
+        'error'
+      );
+      if (videoInputRef.current) videoInputRef.current.value = '';
+      return;
+    }
+
+    setIsUploadingVideo(true);
+    try {
+      const uploadData = new FormData();
+      uploadData.append('file', file);
+
+      const res = await fetch('/api/upload', {
+        method: 'POST',
+        body: uploadData,
+      });
+
+      const data = await res.json();
+      if (data.success && data.url) {
+        setFormData((prev) => ({
+          ...prev,
+          video: data.url,
+        }));
+        showToast('Product video uploaded!');
+      } else {
+        showToast(data.error || 'Failed to upload video', 'error');
+      }
+    } catch (err: any) {
+      showToast(err.message || 'Video upload error', 'error');
+    } finally {
+      setIsUploadingVideo(false);
+      if (videoInputRef.current) videoInputRef.current.value = '';
     }
   };
 
   const handleSaveProduct = (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim()) {
-      showToast('Product name is required');
+      showToast('Product name is required', 'error');
+      return;
+    }
+
+    if (!formData.price || Number(formData.price) <= 0) {
+      showToast('Please enter a valid price', 'error');
       return;
     }
 
     if (!formData.page) {
-      showToast('Please select a page placement');
+      showToast('Please select a page placement', 'error');
       return;
     }
 
     if (!formData.category) {
-      showToast(`Please select a category for page ${formData.page}`);
+      showToast(`Please select a category for page ${formData.page}`, 'error');
       return;
     }
 
     if (!formData.frontImage) {
-      showToast('Product image is required (upload to Cloudinary)');
+      showToast('Product image is required', 'error');
       return;
     }
 
+    const resolvedBrand = formData.brand || brands[0]?.name || 'Reshans Atelier';
+    const resolvedFabric = formData.fabric || '100% Cotton';
+    const resolvedFit = formData.fit || 'Regular Fit';
+    const resolvedSizes = formData.sizes.length > 0 ? formData.sizes : ['S', 'M', 'L', 'XL'];
+    const resolvedStock = formData.stockCount === '' ? 0 : Number(formData.stockCount);
+
     if (editingProduct) {
       updateProduct(editingProduct.id, {
-        name: formData.name,
+        name: formData.name.trim(),
         page: formData.page,
         category: formData.category,
         categoryId: formData.categoryId,
-        brand: formData.brand,
+        brand: resolvedBrand,
         price: Number(formData.price),
         originalPrice: formData.originalPrice ? Number(formData.originalPrice) : undefined,
         discount: formData.discount || undefined,
         badge: formData.badge,
         frontImage: formData.frontImage,
         backImage: formData.backImage || formData.frontImage,
-        description: formData.description,
-        fabric: formData.fabric,
-        fit: formData.fit,
-        sizes: formData.sizes,
+        video: formData.video || undefined,
+        description: formData.description.trim(),
+        fabric: resolvedFabric,
+        fit: resolvedFit,
+        sizes: resolvedSizes,
         inStock: formData.inStock,
-        stockCount: Number(formData.stockCount),
+        stockCount: resolvedStock,
         isTrending: formData.isTrending,
         isBestSeller: formData.isBestSeller,
         isNewArrival: formData.isNewArrival,
@@ -233,11 +310,11 @@ export const AdminProductsTab: React.FC = () => {
       });
     } else {
       addProduct({
-        name: formData.name,
+        name: formData.name.trim(),
         page: formData.page,
         category: formData.category,
         categoryId: formData.categoryId,
-        brand: formData.brand,
+        brand: resolvedBrand,
         price: Number(formData.price),
         originalPrice: formData.originalPrice ? Number(formData.originalPrice) : undefined,
         discount: formData.discount || undefined,
@@ -246,16 +323,17 @@ export const AdminProductsTab: React.FC = () => {
         reviewsCount: 1,
         frontImage: formData.frontImage,
         backImage: formData.backImage || formData.frontImage,
-        description: formData.description,
-        fabric: formData.fabric,
-        fit: formData.fit,
-        sizes: formData.sizes,
+        video: formData.video || undefined,
+        description: formData.description.trim(),
+        fabric: resolvedFabric,
+        fit: resolvedFit,
+        sizes: resolvedSizes,
         colors: [
           { name: 'Deep Forest', hex: '#093624' },
           { name: 'Oatmeal', hex: '#D6C8B4' },
         ],
         inStock: formData.inStock,
-        stockCount: Number(formData.stockCount),
+        stockCount: resolvedStock,
         isTrending: formData.isTrending,
         isBestSeller: formData.isBestSeller,
         isNewArrival: formData.isNewArrival,
@@ -493,7 +571,7 @@ export const AdminProductsTab: React.FC = () => {
           <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-2xl w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             {/* Modal Header */}
             <div className="p-5 border-b border-[#EBEBEB] flex items-center justify-between bg-[#093624] text-white">
-              <h3 className="text-base font-bold font-satoshi-bold">
+              <h3 className="text-base font-bold font-satoshi-bold text-white!">
                 {editingProduct ? 'Edit Product' : 'Add New Product'}
               </h3>
               <button
@@ -532,6 +610,7 @@ export const AdminProductsTab: React.FC = () => {
                   onChange={(e) => setFormData({ ...formData, brand: e.target.value })}
                   className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                 >
+                  <option value="">Select Brand</option>
                   {brands.map((b) => (
                     <option key={b.id} value={b.name}>
                       {b.name}
@@ -550,11 +629,11 @@ export const AdminProductsTab: React.FC = () => {
                     type="number"
                     required
                     min={1}
-                    value={formData.price === 0 ? '' : formData.price}
+                    value={formData.price}
                     placeholder="e.g. 3500"
                     onChange={(e) => {
                       const val = e.target.value;
-                      setFormData({ ...formData, price: val === '' ? 0 : Number(val) });
+                      setFormData({ ...formData, price: val === '' ? '' : Number(val) });
                     }}
                     className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                   />
@@ -567,11 +646,11 @@ export const AdminProductsTab: React.FC = () => {
                   <input
                     type="number"
                     min={1}
-                    value={formData.originalPrice === 0 ? '' : formData.originalPrice}
+                    value={formData.originalPrice}
                     placeholder="e.g. 4200"
                     onChange={(e) => {
                       const val = e.target.value;
-                      setFormData({ ...formData, originalPrice: val === '' ? 0 : Number(val) });
+                      setFormData({ ...formData, originalPrice: val === '' ? '' : Number(val) });
                     }}
                     className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                   />
@@ -591,12 +670,18 @@ export const AdminProductsTab: React.FC = () => {
                 </div>
               </div>
 
-              {/* Cloudinary Image Upload */}
-              <div>
-                <label className="block text-xs font-satoshi-bold uppercase tracking-wider text-brand-body mb-1">
-                  Product Image * (Upload to Cloudinary)
-                </label>
-                <div className="flex items-center gap-3 mb-2">
+              {/* Product Media Upload (Image + Video) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Image Upload Card */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-satoshi-bold uppercase tracking-wider text-brand-body">
+                      Product Image *
+                    </label>
+                    <span className="text-[10px] font-satoshi-med text-gray-500">
+                      Max 2048 KB
+                    </span>
+                  </div>
                   <input
                     type="file"
                     ref={fileInputRef}
@@ -605,47 +690,141 @@ export const AdminProductsTab: React.FC = () => {
                     className="hidden"
                     id="prod-image-file"
                   />
-                  <label
-                    htmlFor="prod-image-file"
-                    className={`px-4 py-2 bg-[#093624] text-[#F9F295] text-xs font-satoshi-bold uppercase tracking-wider rounded-xs cursor-pointer flex items-center gap-2 hover:opacity-90 ${
-                      isUploading ? 'opacity-50 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    {isUploading ? (
-                      <>
-                        <Loader2 size={14} className="animate-spin" />
-                        <span>Uploading to Cloudinary...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload size={14} />
-                        <span>Upload Image to Cloudinary</span>
-                      </>
-                    )}
-                  </label>
+
+                  {formData.frontImage ? (
+                    <div className="relative h-36 rounded-xs border border-[#EBEBEB] bg-[#F9F9F9] overflow-hidden group">
+                      <img
+                        src={formData.frontImage}
+                        alt="Product preview"
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                        <label
+                          htmlFor="prod-image-file"
+                          className="px-3 py-1.5 bg-white text-[#141414] text-[11px] font-satoshi-bold rounded-xs cursor-pointer hover:bg-[#F9F295] transition-colors flex items-center gap-1"
+                        >
+                          <Upload size={12} />
+                          <span>Replace</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, frontImage: '', backImage: '' })}
+                          className="p-1.5 bg-red-600 text-white rounded-xs cursor-pointer hover:bg-red-700 transition-colors"
+                          aria-label="Remove image"
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label
+                      htmlFor="prod-image-file"
+                      className={`h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer ${
+                        isUploadingImage ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      {isUploadingImage ? (
+                        <>
+                          <Loader2 size={22} className="text-[#093624] animate-spin" />
+                          <span className="text-xs font-satoshi-bold text-[#093624]">
+                            Uploading...
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
+                            <ImageIcon size={18} />
+                          </div>
+                          <div>
+                            <p className="text-xs font-satoshi-bold text-[#141414]">
+                              Click to upload image
+                            </p>
+                            <p className="text-[10px] text-gray-500 mt-0.5">
+                              PNG, JPG, WEBP
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </label>
+                  )}
                 </div>
 
-                {formData.frontImage ? (
-                  <div className="flex items-center gap-3 p-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs">
-                    <img
-                      src={formData.frontImage}
-                      alt="Front preview"
-                      className="w-14 h-16 object-cover rounded-xs border border-gray-200"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10px] text-gray-500 font-mono truncate">
-                        {formData.frontImage}
-                      </p>
-                      <span className="text-[10px] text-[#093624] font-satoshi-bold">
-                        Cloudinary Hosted Image
-                      </span>
-                    </div>
+                {/* Video Upload Card */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label className="text-xs font-satoshi-bold uppercase tracking-wider text-brand-body">
+                      Product Video
+                    </label>
+                    <span className="text-[10px] font-satoshi-med text-gray-500">
+                      Max 25 MB
+                    </span>
                   </div>
-                ) : (
-                  <p className="text-[11px] text-amber-700 bg-amber-50 p-2 border border-amber-200 rounded-xs">
-                    Please upload an image for this product. Static or local images are disabled.
-                  </p>
-                )}
+                  <input
+                    type="file"
+                    ref={videoInputRef}
+                    accept="video/*"
+                    onChange={handleVideoUpload}
+                    className="hidden"
+                    id="prod-video-file"
+                  />
+
+                  {formData.video ? (
+                    <div className="relative h-36 rounded-xs border border-[#EBEBEB] bg-black overflow-hidden group">
+                      <video
+                        src={formData.video}
+                        controls
+                        className="w-full h-full object-cover"
+                      />
+                      <div className="absolute top-2 right-2 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <label
+                          htmlFor="prod-video-file"
+                          className="px-2.5 py-1 bg-white text-[#141414] text-[10px] font-satoshi-bold rounded-xs cursor-pointer hover:bg-[#F9F295] transition-colors flex items-center gap-1 shadow-xs"
+                        >
+                          <Upload size={11} />
+                          <span>Replace</span>
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setFormData({ ...formData, video: '' })}
+                          className="p-1 bg-red-600 text-white rounded-xs cursor-pointer hover:bg-red-700 transition-colors shadow-xs"
+                          aria-label="Remove video"
+                        >
+                          <X size={12} />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label
+                      htmlFor="prod-video-file"
+                      className={`h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer ${
+                        isUploadingVideo ? 'opacity-60 pointer-events-none' : ''
+                      }`}
+                    >
+                      {isUploadingVideo ? (
+                        <>
+                          <Loader2 size={22} className="text-[#093624] animate-spin" />
+                          <span className="text-xs font-satoshi-bold text-[#093624]">
+                            Uploading...
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
+                            <Video size={18} />
+                          </div>
+                          <div>
+                            <p className="text-xs font-satoshi-bold text-[#141414]">
+                              Click to upload video
+                            </p>
+                            <p className="text-[10px] text-gray-500 mt-0.5">
+                              MP4, WEBM, MOV
+                            </p>
+                          </div>
+                        </>
+                      )}
+                    </label>
+                  )}
+                </div>
               </div>
 
               {/* Fabric & Fit fields */}
@@ -659,6 +838,7 @@ export const AdminProductsTab: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, fabric: e.target.value })}
                     className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                   >
+                    <option value="">Select Fabric</option>
                     {FABRIC_OPTIONS.map((f) => (
                       <option key={f} value={f}>
                         {f}
@@ -676,6 +856,7 @@ export const AdminProductsTab: React.FC = () => {
                     onChange={(e) => setFormData({ ...formData, fit: e.target.value })}
                     className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                   >
+                    <option value="">Select Fit</option>
                     {FIT_OPTIONS.map((fit) => (
                       <option key={fit} value={fit}>
                         {fit}
@@ -720,15 +901,15 @@ export const AdminProductsTab: React.FC = () => {
                   <input
                     type="number"
                     min={0}
-                    value={formData.stockCount === 0 ? '0' : formData.stockCount || ''}
+                    value={formData.stockCount}
                     placeholder="e.g. 20"
                     onChange={(e) => {
                       const val = e.target.value;
-                      const count = val === '' ? 0 : Number(val);
+                      const count = val === '' ? '' : Number(val);
                       setFormData({
                         ...formData,
                         stockCount: count,
-                        inStock: count > 0,
+                        inStock: count === '' ? formData.inStock : count > 0,
                       });
                     }}
                     className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
@@ -756,23 +937,17 @@ export const AdminProductsTab: React.FC = () => {
                 <textarea
                   rows={2}
                   value={formData.description}
+                  placeholder="Write product description..."
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                   className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                 />
               </div>
 
-              {/* ============================================================== */}
-              {/* NEW SECTION: Product Placement (Two dropdowns: Page & Category) */}
-              {/* ============================================================== */}
+              {/* Product Placement (Page & Category) */}
               <div className="p-4 bg-emerald-50/60 border border-emerald-200 rounded-xs space-y-3">
-                <div className="border-b border-emerald-200 pb-2">
-                  <h4 className="text-xs font-satoshi-bold uppercase tracking-wider text-[#093624]">
-                    Product Placement
-                  </h4>
-                  <p className="text-[11px] text-gray-600 font-satoshi">
-                    Assign which storefront page and page category this product displays under.
-                  </p>
-                </div>
+                <h4 className="text-xs font-satoshi-bold uppercase tracking-wider text-[#093624]">
+                  Product Placement
+                </h4>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {/* First dropdown: Select Page */}
@@ -786,6 +961,7 @@ export const AdminProductsTab: React.FC = () => {
                       onChange={(e) => handlePageChange(e.target.value as any)}
                       className="w-full px-3 py-2 bg-white border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
                     >
+                      <option value="">Select Page</option>
                       {PAGE_OPTIONS.map((pg) => (
                         <option key={pg} value={pg}>
                           {pg === 'Women' ? "Reshan's She" : pg}
@@ -803,16 +979,22 @@ export const AdminProductsTab: React.FC = () => {
                       required
                       value={formData.category}
                       onChange={(e) => handleCategoryChange(e.target.value)}
-                      className="w-full px-3 py-2 bg-white border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624]"
+                      disabled={!formData.page}
+                      className="w-full px-3 py-2 bg-white border border-[#EBEBEB] rounded-xs text-xs font-satoshi focus:outline-none focus:border-[#093624] disabled:opacity-60"
                     >
-                      {pageCategories.length === 0 ? (
-                        <option value="">No categories found for {formData.page}</option>
+                      {!formData.page ? (
+                        <option value="">Select a page first</option>
+                      ) : pageCategories.length === 0 ? (
+                        <option value="">No categories found</option>
                       ) : (
-                        pageCategories.map((c) => (
-                          <option key={c.id} value={c.name}>
-                            {c.name}
-                          </option>
-                        ))
+                        <>
+                          <option value="">Select Category</option>
+                          {pageCategories.map((c) => (
+                            <option key={c.id} value={c.name}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </>
                       )}
                     </select>
                   </div>
@@ -830,7 +1012,7 @@ export const AdminProductsTab: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading}
+                  disabled={isUploadingImage || isUploadingVideo}
                   className="px-6 py-2 bg-[#093624] hover:opacity-90 text-[#F9F295] text-xs font-satoshi-bold uppercase tracking-wider rounded-xs transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
                 >
                   {editingProduct ? 'Save Changes' : 'Create Product'}

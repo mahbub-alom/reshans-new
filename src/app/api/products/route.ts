@@ -100,6 +100,7 @@ export async function GET(request: Request) {
               reviewsCount: p.reviewsCount,
               frontImage: p.frontImage,
               backImage: p.backImage || p.frontImage,
+              video: p.video || undefined,
               description: p.description,
               sizes: p.sizes ? p.sizes.split(',').map((s) => s.trim()) : ['S', 'M', 'L', 'XL'],
               colors: colorsArray.length ? colorsArray : [{ name: 'Deep Forest', hex: '#093624' }],
@@ -237,7 +238,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, sizes, colors, stockCount } = body;
+    const { name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, video, sizes, colors, stockCount } = body;
 
     if (!name || !price) {
       return NextResponse.json(
@@ -297,6 +298,7 @@ export async function POST(request: Request) {
             badge: body.badge || null,
             frontImage: frontImage || '/assets/img/fashion-1/product/product-1/front-img-1.jpg',
             backImage: backImage || frontImage,
+            video: video || null,
             inStock: body.inStock !== undefined ? body.inStock : true,
             stockCount: stockCount ? Number(stockCount) : 20,
             isTrending: !!body.isTrending,
@@ -365,7 +367,7 @@ export async function PUT(request: Request) {
     }
 
     const body = await request.json();
-    const { id, name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, sizes, colors, stockCount, inStock, isTrending, isBestSeller, isNewArrival, discount, originalPrice, badge } = body;
+    const { id, name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, video, sizes, colors, stockCount, inStock, isTrending, isBestSeller, isNewArrival, discount, originalPrice, badge } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -410,6 +412,7 @@ export async function PUT(request: Request) {
         if (description !== undefined) updateData.description = description;
         if (frontImage !== undefined) updateData.frontImage = frontImage;
         if (backImage !== undefined) updateData.backImage = backImage;
+        if (video !== undefined) updateData.video = video || null;
         if (inStock !== undefined) updateData.inStock = Boolean(inStock);
         if (stockCount !== undefined) updateData.stockCount = Number(stockCount);
         if (isTrending !== undefined) updateData.isTrending = Boolean(isTrending);

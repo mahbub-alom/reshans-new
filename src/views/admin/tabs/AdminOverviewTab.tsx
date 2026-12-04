@@ -1,21 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  TrendingUp,
   Package,
   Users,
   Shirt,
-  DollarSign,
-  ArrowUpRight,
-  ArrowDownRight,
-  Clock,
   Eye,
-  CheckCircle,
-  AlertCircle,
-  Plus,
-  Tag,
-  Star,
   Banknote,
 } from 'lucide-react';
 import { useShop } from '../../../context/ShopContext';
@@ -25,35 +15,161 @@ interface AdminOverviewTabProps {
   setActiveTab: (tab: AdminTab) => void;
 }
 
+const parseOrderDate = (raw?: string): Date | null => {
+  if (!raw) return null;
+  const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  const parsed = new Date(normalized);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+};
+
+const toDateKey = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab }) => {
-  const { products, orders, customers, reviews, formatPrice } = useShop();
+  const { products, orders, customers, formatPrice } = useShop();
   const [timeRange, setTimeRange] = useState<'week' | 'month' | 'year'>('month');
 
+  // Exclude cancelled/refunded orders from revenue calculations
+  const validOrders = useMemo(
+    () => orders.filter((o) => o.orderStatus !== 'Cancelled' && o.paymentStatus !== 'Refunded'),
+    [orders]
+  );
+
   // Computed metrics
-  const totalRevenue = orders.reduce((acc, curr) => acc + curr.total, 0) + 1420000;
-  const pendingOrders = orders.filter((o) => o.orderStatus === 'Pending' || o.orderStatus === 'Processing');
-  const lowStockProducts = products.filter((p) => !p.inStock || (p.stockCount !== undefined && p.stockCount <= 5));
+  const totalRevenue = useMemo(
+    () => validOrders.reduce((acc, curr) => acc + (Number(curr.total) || 0), 0),
+    [validOrders]
+  );
   const recentOrders = orders.slice(0, 5);
 
-  // SVG Chart data for Monthly Trend
-  const monthlyRevenueData = [
-    { month: 'Oct', amount: 185000, height: 45 },
-    { month: 'Nov', amount: 240000, height: 60 },
-    { month: 'Dec', amount: 380000, height: 95 },
-    { month: 'Jan', amount: 290000, height: 72 },
-    { month: 'Feb', amount: 310000, height: 78 },
-    { month: 'Mar', amount: 420000, height: 100 },
-  ];
+  // Dynamic Revenue Performance chart data based on selected timeRange ('week' | 'month' | 'year')
+  const revenueChart = useMemo(() => {
+    const now = new Date();
+    const buckets: { key: string; label: string; fullLabel: string; amount: number }[] = [];
 
-  const weeklyOrdersData = [
-    { day: 'Sat', count: 18, height: 65 },
-    { day: 'Sun', count: 24, height: 85 },
-    { day: 'Mon', count: 14, height: 50 },
-    { day: 'Tue', count: 22, height: 80 },
-    { day: 'Wed', count: 28, height: 100 },
-    { day: 'Thu', count: 19, height: 70 },
-    { day: 'Fri', count: 25, height: 90 },
-  ];
+    if (timeRange === 'week') {
+      for (let i = 6; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+        buckets.push({
+          key: toDateKey(d),
+          label: d.toLocaleDateString('en-US', { weekday: 'short' }),
+          fullLabel: d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }),
+          amount: 0,
+        });
+      }
+      for (const ord of validOrders) {
+        const d = parseOrderDate(ord.date);
+        if (!d) continue;
+        const bucket = buckets.find((b) => b.key === toDateKey(d));
+        if (bucket) bucket.amount += Number(ord.total) || 0;
+      }
+    } else if (timeRange === 'month') {
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        buckets.push({
+          key,
+          label: d.toLocaleDateString('en-US', { month: 'short' }),
+          fullLabel: d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' }),
+          amount: 0,
+        });
+      }
+      for (const ord of validOrders) {
+        const d = parseOrderDate(ord.date);
+        if (!d) continue;
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+        const bucket = buckets.find((b) => b.key === key);
+        if (bucket) bucket.amount += Number(ord.total) || 0;
+      }
+    } else {
+      for (let i = 4; i >= 0; i--) {
+        const y = now.getFullYear() - i;
+        buckets.push({
+          key: String(y),
+          label: String(y),
+          fullLabel: String(y),
+          amount: 0,
+        });
+      }
+      for (const ord of validOrders) {
+        const d = parseOrderDate(ord.date);
+        if (!d) continue;
+        const bucket = buckets.find((b) => b.key === String(d.getFullYear()));
+        if (bucket) bucket.amount += Number(ord.total) || 0;
+      }
+    }
+
+    const maxAmount = Math.max(...buckets.map((b) => b.amount), 0);
+    const totalPeriodAmount = buckets.reduce((sum, b) => sum + b.amount, 0);
+    const avgAmount = buckets.length > 0 ? totalPeriodAmount / buckets.length : 0;
+    const peakBucket = buckets.reduce(
+      (best, curr) => (curr.amount > best.amount ? curr : best),
+      buckets[0] || { key: '', label: '-', fullLabel: '-', amount: 0 }
+    );
+
+    const items = buckets.map((b) => ({
+      ...b,
+      height: maxAmount > 0 ? (b.amount > 0 ? Math.max(8, Math.round((b.amount / maxAmount) * 100)) : 0) : 0,
+    }));
+
+    return { items, avgAmount, peakBucket };
+  }, [validOrders, timeRange]);
+
+  // Dynamic Weekly Order Volume (past 7 days including today)
+  const weeklyOrders = useMemo(() => {
+    const now = new Date();
+    const buckets: { key: string; day: string; fullDay: string; count: number }[] = [];
+
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+      buckets.push({
+        key: toDateKey(d),
+        day: d.toLocaleDateString('en-US', { weekday: 'short' }),
+        fullDay: d.toLocaleDateString('en-US', { weekday: 'long' }),
+        count: 0,
+      });
+    }
+
+    for (const ord of orders) {
+      const d = parseOrderDate(ord.date);
+      if (!d) continue;
+      const bucket = buckets.find((b) => b.key === toDateKey(d));
+      if (bucket) bucket.count += 1;
+    }
+
+    const maxCount = Math.max(...buckets.map((b) => b.count), 0);
+    const busiest = buckets.reduce(
+      (best, curr) => (curr.count > best.count ? curr : best),
+      buckets[0] || { key: '', day: '-', fullDay: '-', count: 0 }
+    );
+
+    const items = buckets.map((b) => ({
+      ...b,
+      height: maxCount > 0 ? (b.count > 0 ? Math.max(10, Math.round((b.count / maxCount) * 100)) : 0) : 0,
+    }));
+
+    return { items, busiest };
+  }, [orders]);
+
+  // Dynamic Top Selling Products based on order items
+  const topSellingProducts = useMemo(() => {
+    const salesByProductId = new Map<string, number>();
+    for (const ord of validOrders) {
+      for (const item of ord.items || []) {
+        const pid = item.product?.id;
+        if (!pid) continue;
+        salesByProductId.set(pid, (salesByProductId.get(pid) || 0) + (Number(item.quantity) || 1));
+      }
+    }
+
+    return [...products]
+      .sort((a, b) => (salesByProductId.get(b.id) || 0) - (salesByProductId.get(a.id) || 0))
+      .slice(0, 4)
+      .map((p) => ({
+        ...p,
+        soldCount: salesByProductId.get(p.id) || 0,
+      }));
+  }, [products, validOrders]);
 
   return (
     <div className="space-y-6">
@@ -86,7 +202,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
             </div>
           </div>
           <div className="text-2xl font-bold font-satoshi-bold text-[#141414] tabular-nums mb-2">
-            {348 + orders.length}
+            {orders.length}
           </div>
         
         </div>
@@ -102,7 +218,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
             </div>
           </div>
           <div className="text-2xl font-bold font-satoshi-bold text-[#141414] tabular-nums mb-2">
-            {1840 + customers.length}
+            {customers.length}
           </div>
           
         </div>
@@ -160,11 +276,11 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
           {/* SVG Line / Bar Graphic */}
           <div className="space-y-4">
             <div className="h-56 flex items-end justify-between gap-3 pt-6 pb-2 px-2 border-b border-gray-100">
-              {monthlyRevenueData.map((d) => (
-                <div key={d.month} className="flex-1 flex flex-col items-center gap-2 group">
+              {revenueChart.items.map((d) => (
+                <div key={d.key} className="flex-1 flex flex-col items-center gap-2 group">
                   {/* Tooltip on hover */}
                   <div className="text-[10px] font-satoshi-bold text-[#093624] opacity-0 group-hover:opacity-100 transition-opacity bg-[#F9F295] px-1.5 py-0.5 rounded-xs shadow-xs tabular-nums whitespace-nowrap">
-                    ৳ {(d.amount / 1000).toFixed(0)}k
+                    {formatPrice(d.amount)}
                   </div>
 
                   {/* Gradient Bar with animated growth */}
@@ -176,19 +292,24 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
                   </div>
 
                   <span className="text-xs font-satoshi-bold text-gray-500 group-hover:text-[#093624]">
-                    {d.month}
+                    {d.label}
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="flex items-center justify-between text-xs text-brand-body font-satoshi pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-body font-satoshi pt-1">
               <span className="flex items-center gap-1.5">
                 <span className="w-3 h-3 bg-[#093624] rounded-xs inline-block" />
-                <span>Monthly Verified Orders (Avg ৳ 330k)</span>
+                <span>
+                  {timeRange === 'week' ? 'Daily' : timeRange === 'month' ? 'Monthly' : 'Yearly'} Verified Orders (Avg{' '}
+                  {formatPrice(Math.round(revenueChart.avgAmount))})
+                </span>
               </span>
               <span className="font-satoshi-bold text-[#093624]">
-                Peak month: March 2026 (৳ 420,000)
+                {revenueChart.peakBucket.amount > 0
+                  ? `Peak: ${revenueChart.peakBucket.fullLabel} (${formatPrice(revenueChart.peakBucket.amount)})`
+                  : 'No revenue recorded in this period'}
               </span>
             </div>
           </div>
@@ -205,8 +326,8 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
             </p>
 
             <div className="h-44 flex items-end justify-between gap-2 border-b border-gray-100 pb-2">
-              {weeklyOrdersData.map((d) => (
-                <div key={d.day} className="flex-1 flex flex-col items-center gap-1.5 group">
+              {weeklyOrders.items.map((d) => (
+                <div key={d.key} className="flex-1 flex flex-col items-center gap-1.5 group">
                   <span className="text-[10px] font-satoshi-bold text-[#093624] opacity-0 group-hover:opacity-100 transition-opacity">
                     {d.count}
                   </span>
@@ -227,7 +348,13 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
           <div className="pt-4 mt-4 border-t border-gray-100 flex items-center justify-between text-xs">
             <div>
               <div className="text-[11px] text-brand-body">Busiest Delivery Day</div>
-              <div className="font-satoshi-bold text-[#141414]">Wednesday (28 orders)</div>
+              <div className="font-satoshi-bold text-[#141414]">
+                {weeklyOrders.busiest.count > 0
+                  ? `${weeklyOrders.busiest.fullDay} (${weeklyOrders.busiest.count} ${
+                      weeklyOrders.busiest.count === 1 ? 'order' : 'orders'
+                    })`
+                  : 'No orders past 7 days'}
+              </div>
             </div>
             <button
               onClick={() => setActiveTab('orders')}
@@ -357,7 +484,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
             </div>
 
             <div className="space-y-3.5">
-              {products.slice(0, 4).map((p, idx) => (
+              {topSellingProducts.map((p, idx) => (
                 <div key={p.id} className="flex items-center gap-3">
                   <span className="w-5 text-center text-xs font-satoshi-bold text-gray-400">
                     #{idx + 1}
@@ -374,7 +501,7 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({ setActiveTab
                       {p.name}
                     </h4>
                     <p className="text-[11px] text-gray-500 font-satoshi">
-                      {p.category}
+                      {p.category} • {p.soldCount} sold
                     </p>
                   </div>
                   <div className="text-right">
