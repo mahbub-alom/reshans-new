@@ -54,6 +54,9 @@ export const CheckoutPage: React.FC = () => {
     authLoading,
   } = useShop();
 
+  // If a customer is logged in (role !== 'ADMIN'), do not block them due to a lingering admin session
+  const isAdminBlocked = currentUser ? currentUser.role === 'ADMIN' : isAdmin;
+
   // Requirement 3: Enforce Login / Signup before Checkout.
   // If not logged in, redirect to login or signup with returnUrl to /checkout.
   useEffect(() => {
@@ -61,7 +64,7 @@ export const CheckoutPage: React.FC = () => {
       if (typeof window !== 'undefined') {
         localStorage.setItem('reshans_return_url', '/checkout');
       }
-      showToast('Please sign in or create an account to proceed with checkout.');
+      showToast('Please sign in or create an account to proceed with checkout.', 'error');
       navigate('/login');
     }
   }, [isAuthenticated, authLoading]);
@@ -182,6 +185,7 @@ export const CheckoutPage: React.FC = () => {
     }
     if (addr.area) setArea(addr.area);
     if (addr.postalCode) setPostalCode(addr.postalCode);
+    clearFieldErrors('customerName', 'customerPhone', 'customerAddress', 'city', 'area');
   };
   const [bkashNumber, setBkashNumber] = useState(() => {
     if (typeof window !== 'undefined') {
@@ -245,7 +249,7 @@ export const CheckoutPage: React.FC = () => {
     }
 
     if (errors.city || errors.area) {
-      setErrors((prev) => ({ ...prev, city: undefined, area: undefined }));
+      clearFieldErrors('city', 'area');
     }
   };
 
@@ -257,7 +261,7 @@ export const CheckoutPage: React.FC = () => {
       setPostalCode(matched.postcode);
     }
     if (errors.area) {
-      setErrors((prev) => ({ ...prev, area: undefined }));
+      clearFieldErrors('area');
     }
   };
 
@@ -271,6 +275,20 @@ export const CheckoutPage: React.FC = () => {
 
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const clearFieldErrors = (...fields: (keyof FormErrors)[]) => {
+    setErrors((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const field of fields) {
+        if (field in next) {
+          delete next[field];
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  };
 
   // Sync shipping zone automatically if district changes to/from Dhaka
   useEffect(() => {
@@ -486,7 +504,7 @@ export const CheckoutPage: React.FC = () => {
 
   const handleProceedToPayment = () => {
     if (!validateStep1()) {
-      showToast('Please complete all contact and address fields correctly.');
+      showToast('Please complete all contact and address fields correctly.', 'error');
       return;
     }
     setCheckoutStep(2);
@@ -503,7 +521,7 @@ export const CheckoutPage: React.FC = () => {
     if (activeItems.length === 0) return;
 
     // Requirement 2: Admin cannot place orders
-    if (isAdmin || currentUser?.role === 'ADMIN') {
+    if (isAdminBlocked) {
       showToast("Admin can't make Order", 'error');
       return;
     }
@@ -513,19 +531,19 @@ export const CheckoutPage: React.FC = () => {
       if (typeof window !== 'undefined') {
         localStorage.setItem('reshans_return_url', '/checkout');
       }
-      showToast('Please sign in or create an account to complete your order.');
+      showToast('Please sign in or create an account to complete your order.', 'error');
       navigate('/login');
       return;
     }
 
     if (!validateStep1()) {
       setCheckoutStep(1);
-      showToast('Please verify your contact and address details.');
+      showToast('Please verify your contact and address details.', 'error');
       return;
     }
 
     if (!validateStep2()) {
-      showToast('Please verify your payment details.');
+      showToast('Please verify your payment details.', 'error');
       return;
     }
 
@@ -574,7 +592,7 @@ export const CheckoutPage: React.FC = () => {
       trx += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     setBkashTransactionId(trx);
-    setErrors((prev) => ({ ...prev, bkashNumber: undefined, bkashTransactionId: undefined }));
+    clearFieldErrors('bkashNumber', 'bkashTransactionId');
   };
 
   if (activeItems.length === 0) {
@@ -711,7 +729,7 @@ export const CheckoutPage: React.FC = () => {
             {/* Left Column: Customer Info, Delivery Address, Payment Method (7 cols) */}
             <div className="lg:col-span-7 space-y-8">
               {/* ADMIN RESTRICTION RED ALERT BANNER */}
-              {(isAdmin || currentUser?.role === 'ADMIN') && (
+              {isAdminBlocked && (
                 <div className="p-4.5 bg-red-50 border-2 border-red-500 rounded-xs flex items-start gap-3.5 text-xs text-red-900 shadow-sm animate-in fade-in duration-200">
                   <div className="w-6 h-6 rounded-full bg-red-600 text-white flex items-center justify-center shrink-0 mt-0.5">
                     <AlertCircle size={15} className="stroke-[2.5]" />
@@ -728,7 +746,7 @@ export const CheckoutPage: React.FC = () => {
               )}
 
               {/* Validation Error Alert Banner */}
-              {Object.keys(errors).length > 0 && (
+              {Object.values(errors).some(Boolean) && (
                 <div className="p-4 bg-red-50 border-2 border-red-400 rounded-xs flex items-start gap-3 text-xs text-red-900">
                   <AlertCircle size={18} className="text-red-600 shrink-0 mt-0.5" />
                   <div>
@@ -786,20 +804,19 @@ export const CheckoutPage: React.FC = () => {
                             value={customerName}
                             onChange={(e) => {
                               setCustomerName(e.target.value);
-                              if (errors.customerName)
-                                setErrors((prev) => ({ ...prev, customerName: undefined }));
+                              if (errors.customerName) clearFieldErrors('customerName');
                             }}
                             placeholder="e.g. Tanvir Rahman"
                             className={`w-full h-12 pl-10 pr-4 bg-white border rounded-xs text-sm text-[#141414] placeholder:text-gray-400 focus:outline-none transition-colors ${
                               errors.customerName
-                                ? 'border-[#141414] bg-[#F9F9F9]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           />
                         </div>
                         {errors.customerName && (
-                          <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                            <AlertCircle size={12} className="text-[#093624]" />
+                          <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                            <AlertCircle size={12} className="text-red-600" />
                             <span>{errors.customerName}</span>
                           </p>
                         )}
@@ -819,19 +836,18 @@ export const CheckoutPage: React.FC = () => {
                           value={customerEmail}
                           onChange={(e) => {
                             setCustomerEmail(e.target.value);
-                            if (errors.customerEmail)
-                              setErrors((prev) => ({ ...prev, customerEmail: undefined }));
+                            if (errors.customerEmail) clearFieldErrors('customerEmail');
                           }}
                           placeholder="you@example.com (real email only)"
                           className={`w-full h-12 px-4 bg-white border rounded-xs text-sm text-[#141414] placeholder:text-gray-400 focus:outline-none transition-colors ${
                             errors.customerEmail
-                              ? 'border-[#141414] bg-[#F9F9F9]'
+                              ? 'border-red-500 bg-red-50/40'
                               : 'border-gray-300 focus:border-[#093624]'
                           }`}
                         />
                         {errors.customerEmail && (
-                          <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                            <AlertCircle size={12} className="text-[#093624]" />
+                          <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                            <AlertCircle size={12} className="text-red-600" />
                             <span>{errors.customerEmail}</span>
                           </p>
                         )}
@@ -856,20 +872,19 @@ export const CheckoutPage: React.FC = () => {
                             value={customerPhone}
                             onChange={(e) => {
                               setCustomerPhone(e.target.value);
-                              if (errors.customerPhone)
-                                setErrors((prev) => ({ ...prev, customerPhone: undefined }));
+                              if (errors.customerPhone) clearFieldErrors('customerPhone');
                             }}
                             placeholder="017XXXXXXXX"
                             className={`w-full h-12 pl-10 pr-4 bg-white border rounded-xs text-sm text-[#141414] placeholder:text-gray-400 focus:outline-none transition-colors ${
                               errors.customerPhone
-                                ? 'border-[#141414] bg-[#F9F9F9]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           />
                         </div>
                         {errors.customerPhone && (
-                          <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                            <AlertCircle size={12} className="text-[#093624]" />
+                          <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                            <AlertCircle size={12} className="text-red-600" />
                             <span>{errors.customerPhone}</span>
                           </p>
                         )}
@@ -1070,20 +1085,19 @@ export const CheckoutPage: React.FC = () => {
                             value={customerAddress}
                             onChange={(e) => {
                               setCustomerAddress(e.target.value);
-                              if (errors.customerAddress)
-                                setErrors((prev) => ({ ...prev, customerAddress: undefined }));
+                              if (errors.customerAddress) clearFieldErrors('customerAddress');
                             }}
                             placeholder="e.g. House 42, Road 11, Block D, Apt 4B"
                             className={`w-full h-12 pl-10 pr-4 bg-white border rounded-xs text-sm text-[#141414] placeholder:text-gray-400 focus:outline-none transition-colors ${
                               errors.customerAddress
-                                ? 'border-[#141414] bg-[#F9F9F9]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           />
                         </div>
                         {errors.customerAddress && (
-                          <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                            <AlertCircle size={12} className="text-[#093624]" />
+                          <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                            <AlertCircle size={12} className="text-red-600" />
                             <span>{errors.customerAddress}</span>
                           </p>
                         )}
@@ -1104,7 +1118,7 @@ export const CheckoutPage: React.FC = () => {
                             onChange={(e) => handleDistrictChange(e.target.value)}
                             className={`w-full h-12 px-4 pr-10 bg-white border rounded-xs text-sm text-[#141414] focus:outline-none transition-colors appearance-none cursor-pointer ${
                               errors.city
-                                ? 'border-[#141414] bg-[#F9F9F9]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           >
@@ -1124,8 +1138,8 @@ export const CheckoutPage: React.FC = () => {
                           />
                         </div>
                         {errors.city && (
-                          <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                            <AlertCircle size={12} className="text-[#093624]" />
+                          <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                            <AlertCircle size={12} className="text-red-600" />
                             <span>{errors.city}</span>
                           </p>
                         )}
@@ -1146,7 +1160,7 @@ export const CheckoutPage: React.FC = () => {
                             onChange={(e) => handleThanaChange(e.target.value)}
                             className={`w-full h-12 px-4 pr-10 bg-white border rounded-xs text-sm text-[#141414] focus:outline-none transition-colors appearance-none cursor-pointer ${
                               errors.area
-                                ? 'border-[#141414] bg-[#F9F9F9]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           >
@@ -1165,8 +1179,8 @@ export const CheckoutPage: React.FC = () => {
                           />
                         </div>
                         {errors.area && (
-                          <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                            <AlertCircle size={12} className="text-[#093624]" />
+                          <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                            <AlertCircle size={12} className="text-red-600" />
                             <span>{errors.area}</span>
                           </p>
                         )}
@@ -1323,11 +1337,7 @@ export const CheckoutPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                           setPaymentMethod('Cash on Delivery');
-                          setErrors((prev) => ({
-                            ...prev,
-                            bkashNumber: undefined,
-                            bkashTransactionId: undefined,
-                          }));
+                          clearFieldErrors('bkashNumber', 'bkashTransactionId');
                         }}
                         className={`p-4 rounded-xs border text-left transition-all cursor-pointer flex items-start gap-3 ${
                           paymentMethod === 'Cash on Delivery'
@@ -1426,19 +1436,18 @@ export const CheckoutPage: React.FC = () => {
                             value={bkashNumber}
                             onChange={(e) => {
                               setBkashNumber(e.target.value);
-                              if (errors.bkashNumber)
-                                setErrors((prev) => ({ ...prev, bkashNumber: undefined }));
+                              if (errors.bkashNumber) clearFieldErrors('bkashNumber');
                             }}
                             placeholder="017XXXXXXXX"
                             className={`w-full h-11 px-3.5 bg-white border rounded-xs text-sm text-[#141414] placeholder:text-gray-400 focus:outline-none ${
                               errors.bkashNumber
-                                ? 'border-[#141414]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           />
                           {errors.bkashNumber && (
-                            <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                              <AlertCircle size={12} className="text-[#093624]" />
+                            <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                              <AlertCircle size={12} className="text-red-600" />
                               <span>{errors.bkashNumber}</span>
                             </p>
                           )}
@@ -1463,19 +1472,18 @@ export const CheckoutPage: React.FC = () => {
                             value={bkashTransactionId}
                             onChange={(e) => {
                               setBkashTransactionId(e.target.value.toUpperCase());
-                              if (errors.bkashTransactionId)
-                                setErrors((prev) => ({ ...prev, bkashTransactionId: undefined }));
+                              if (errors.bkashTransactionId) clearFieldErrors('bkashTransactionId');
                             }}
                             placeholder="e.g. 8N7A2K9P1X"
                             className={`w-full h-11 px-3.5 bg-white border rounded-xs text-sm font-mono uppercase text-[#141414] placeholder:text-gray-400 placeholder:normal-case focus:outline-none ${
                               errors.bkashTransactionId
-                                ? 'border-[#141414]'
+                                ? 'border-red-500 bg-red-50/40'
                                 : 'border-gray-300 focus:border-[#093624]'
                             }`}
                           />
                           {errors.bkashTransactionId && (
-                            <p className="mt-1 text-xs text-[#141414] font-satoshi-med flex items-center gap-1">
-                              <AlertCircle size={12} className="text-[#093624]" />
+                            <p className="mt-1 text-xs text-red-600 font-satoshi-med flex items-center gap-1">
+                              <AlertCircle size={12} className="text-red-600" />
                               <span>{errors.bkashTransactionId}</span>
                             </p>
                           )}
@@ -1493,12 +1501,9 @@ export const CheckoutPage: React.FC = () => {
                         <strong className="text-[#141414] tabular-nums">
                           {formatPrice(finalTotal)}
                         </strong>{' '}
-                        in cash directly to our delivery rider upon receiving your parcel. Our courier
-                        partner will call your contact number prior to arrival.
+                        in cash directly to our delivery rider upon receiving your parcel.
                       </p>
-                      <p className="text-[11px] text-[#6D6868]">
-                        Includes 7-day size or style exchange guarantee across Bangladesh.
-                      </p>
+                      
                     </div>
                   )}
 
@@ -1610,7 +1615,13 @@ export const CheckoutPage: React.FC = () => {
                   </div>
 
                   {couponFeedback && (
-                    <p className="text-xs font-satoshi-med text-[#093624]">{couponFeedback.text}</p>
+                    <p
+                      className={`text-xs font-satoshi-med ${
+                        couponFeedback.type === 'error' ? 'text-red-600' : 'text-[#093624]'
+                      }`}
+                    >
+                      {couponFeedback.text}
+                    </p>
                   )}
 
                   {activeCoupon && (

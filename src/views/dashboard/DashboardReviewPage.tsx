@@ -125,11 +125,11 @@ export const DashboardReviewPage: React.FC = () => {
     e.preventDefault();
     if (!reviewModalItem) return;
     if (rating === null || rating <= 0) {
-      showToast('Please select a star rating (e.g. 5, 4.5, 4, 3.5, etc.) before submitting.');
+      showToast('Please select a star rating (e.g. 5, 4.5, 4, 3.5, etc.) before submitting.', 'error');
       return;
     }
     if (!comment.trim()) {
-      showToast('Please enter your review feedback.');
+      showToast('Please enter your review feedback.', 'error');
       return;
     }
 
@@ -163,11 +163,11 @@ export const DashboardReviewPage: React.FC = () => {
         await refreshReviews();
         setReviewModalItem(null);
       } else {
-        showToast(data.error || 'Failed to submit review');
+        showToast(data.error || 'Failed to submit review', 'error');
       }
     } catch (err) {
       console.error('Error submitting review:', err);
-      showToast('Failed to submit review. Please try again.');
+      showToast('Failed to submit review. Please try again.', 'error');
     } finally {
       setIsSubmitting(false);
     }

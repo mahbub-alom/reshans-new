@@ -352,7 +352,7 @@ export const CartPage: React.FC = () => {
                     {couponFeedback && (
                       <p
                         className={`text-xs font-satoshi-med ${
-                          couponFeedback.type === 'success' ? 'text-[#093624]' : 'text-[#141414]'
+                          couponFeedback.type === 'success' ? 'text-[#093624]' : 'text-red-600'
                         }`}
                       >
                         {couponFeedback.text}
@@ -442,11 +442,7 @@ export const CartPage: React.FC = () => {
                     <ArrowRight size={15} />
                   </button>
 
-                  {/* Trust Footer */}
-                  <div className="pt-2 flex items-center justify-center gap-2 text-[11px] text-[#6D6868]">
-                    <ShieldCheck size={15} className="text-[#093624] shrink-0" />
-                    <span>bKash & Cash on Delivery available across Bangladesh</span>
-                  </div>
+                  
                 </div>
               </div>
             </div>

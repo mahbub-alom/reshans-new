@@ -234,7 +234,7 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
   const handleQuestionSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!questionName || !questionText) {
-      showToast('Please enter your name and question.');
+      showToast('Please enter your name and question.', 'error');
       return;
     }
     setQuestionName('');

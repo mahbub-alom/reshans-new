@@ -138,7 +138,7 @@ export const DashboardAddressPage: React.FC = () => {
   const handleSaveAddress = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !street.trim() || !phone.trim() || !city.trim() || !area.trim()) {
-      showToast('Please fill in recipient name, street address, district, thana, and phone number.');
+      showToast('Please fill in recipient name, street address, district, thana, and phone number.', 'error');
       return;
     }
 

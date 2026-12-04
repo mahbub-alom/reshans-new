@@ -49,7 +49,7 @@ export const AdminBannersTab: React.FC = () => {
       });
       showToast('Marquee announcement updated and live in real-time!');
     } catch {
-      showToast('Failed to save marquee announcement');
+      showToast('Failed to save marquee announcement', 'error');
     } finally {
       setIsSavingMarquee(false);
     }

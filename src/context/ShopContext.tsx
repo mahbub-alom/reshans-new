@@ -609,19 +609,37 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     }
   };
 
-  const logoutUser = async () => {
-    try {
-      await fetch('/api/auth/logout', {
+  const clearAllAuthSessions = async () => {
+    await Promise.allSettled([
+      fetch('/api/auth/logout', {
         method: 'POST',
         headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
         credentials: 'include',
-      });
+      }),
+      fetch('/api/admin/auth/logout', {
+        method: 'POST',
+        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
+        credentials: 'include',
+      }),
+    ]);
+
+    setCurrentUser(null);
+    setAuthToken(null);
+    setCurrentAdmin(null);
+    setAdminAuthToken(null);
+    setAdminPasscodeVerified(false);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem('reshans_auth_token');
+      localStorage.removeItem('reshans_admin_auth_token');
+    }
+  };
+
+  const logoutUser = async () => {
+    try {
+      await clearAllAuthSessions();
     } catch (err) {
       console.warn('Logout error:', err);
     } finally {
-      setCurrentUser(null);
-      setAuthToken(null);
-      localStorage.removeItem('reshans_auth_token');
       showToast('You have been logged out.');
       navigate('/login');
     }
@@ -700,18 +718,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
 
   const logoutAdmin = async () => {
     try {
-      await fetch('/api/admin/auth/logout', {
-        method: 'POST',
-        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
-        credentials: 'include',
-      });
+      await clearAllAuthSessions();
     } catch (err) {
       console.warn('Admin logout error:', err);
     } finally {
-      setCurrentAdmin(null);
-      setAdminAuthToken(null);
-      setAdminPasscodeVerified(false);
-      localStorage.removeItem('reshans_admin_auth_token');
       showToast('Signed out from Administrator Console.');
       navigate('/admin/login');
     }
@@ -867,7 +877,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     // If msg indicates error/failed/cannot/restriction/warning, automatically treat as error
     const isError =
       type === 'error' ||
-      /cannot|can't|error|fail|invalid|restricted|violation|blocked|wrong|not allowed|warning|required/i.test(msg);
+      /cannot|can't|error|fail|invalid|restricted|violation|blocked|wrong|not allowed|warning|required|please select|please enter|please verify|please complete|please fill|please sign in|must be|exceeds|blank|rejected/i.test(
+        msg
+      );
 
     setToastType(isError ? 'error' : 'success');
     setToastMessage(msg);
@@ -1904,7 +1916,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
       if (data.success) {
         showToast('Store settings saved to database!');
       } else {
-        showToast(data.error || 'Failed to save settings to database');
+        showToast(data.error || 'Failed to save settings to database', 'error');
       }
     } catch (err: any) {
       console.error('Error saving settings to API:', err);
