@@ -173,6 +173,7 @@ model Product {
   reviewsCount  Int         @default(0)
   frontImage    String      @db.Text
   backImage     String?     @db.Text
+  galleryImages String?     @db.Text // JSON array of additional style/angle image URLs
   video         String?     @db.Text
   inStock       Boolean     @default(true)
   stockCount    Int         @default(20)
@@ -183,7 +184,7 @@ model Product {
   department    String?     @default("men") // men, women, kids, all
   page          String?     @default("Shop") // Shop, Men, Women, Collections
   sizes         String      @default("S,M,L,XL") // comma-separated sizes
-  colors        String      @default("Forest Green:#093624,Butter Cream:#F9F295") // JSON or key:hex string
+  colors        String?     @db.Text // JSON array of { name, hex, image, images }
 
   categoryId    String?
   category      Category?   @relation(fields: [categoryId], references: [id], onDelete: SetNull)

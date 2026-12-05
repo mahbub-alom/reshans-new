@@ -71,7 +71,7 @@ export async function GET(request: Request) {
         if (dbProducts && dbProducts.length > 0) {
           // Map DB products to frontend Product interface shape
           const mapped = dbProducts.map((p) => {
-            let colorsArray: { name: string; hex: string; image?: string }[] = [];
+            let colorsArray: { name: string; hex: string; image?: string; images?: string[] }[] = [];
             try {
               if (p.colors && p.colors.startsWith('[')) {
                 colorsArray = JSON.parse(p.colors);
@@ -83,6 +83,15 @@ export async function GET(request: Request) {
               }
             } catch {
               colorsArray = [{ name: 'Standard', hex: '#093624' }];
+            }
+
+            let galleryArray: string[] = [];
+            try {
+              if (p.galleryImages && p.galleryImages.startsWith('[')) {
+                galleryArray = JSON.parse(p.galleryImages);
+              }
+            } catch {
+              galleryArray = [];
             }
 
             return {
@@ -100,10 +109,11 @@ export async function GET(request: Request) {
               reviewsCount: p.reviewsCount,
               frontImage: p.frontImage,
               backImage: p.backImage || p.frontImage,
+              galleryImages: galleryArray.length > 0 ? galleryArray : undefined,
               video: p.video || undefined,
               description: p.description,
               sizes: p.sizes ? p.sizes.split(',').map((s) => s.trim()) : ['S', 'M', 'L', 'XL'],
-              colors: colorsArray.length ? colorsArray : [{ name: 'Deep Forest', hex: '#093624' }],
+              colors: colorsArray,
               inStock: p.inStock,
               stockCount: p.stockCount,
               isTrending: p.isTrending,
@@ -238,7 +248,7 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, video, sizes, colors, stockCount } = body;
+    const { name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, galleryImages, video, sizes, colors, stockCount } = body;
 
     if (!name || !price) {
       return NextResponse.json(
@@ -298,6 +308,7 @@ export async function POST(request: Request) {
             badge: body.badge || null,
             frontImage: frontImage || '/assets/img/fashion-1/product/product-1/front-img-1.jpg',
             backImage: backImage || frontImage,
+            galleryImages: Array.isArray(galleryImages) && galleryImages.length > 0 ? JSON.stringify(galleryImages) : null,
             video: video || null,
             inStock: body.inStock !== undefined ? body.inStock : true,
             stockCount: stockCount ? Number(stockCount) : 20,
@@ -367,7 +378,7 @@ export async function PUT(request: Request) {
     }
 
     const body = await request.json();
-    const { id, name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, video, sizes, colors, stockCount, inStock, isTrending, isBestSeller, isNewArrival, discount, originalPrice, badge } = body;
+    const { id, name, price, category, categoryId, page, brand, brandId, description, frontImage, backImage, galleryImages, video, sizes, colors, stockCount, inStock, isTrending, isBestSeller, isNewArrival, discount, originalPrice, badge } = body;
 
     if (!id) {
       return NextResponse.json(
@@ -412,6 +423,9 @@ export async function PUT(request: Request) {
         if (description !== undefined) updateData.description = description;
         if (frontImage !== undefined) updateData.frontImage = frontImage;
         if (backImage !== undefined) updateData.backImage = backImage;
+        if (galleryImages !== undefined) {
+          updateData.galleryImages = Array.isArray(galleryImages) && galleryImages.length > 0 ? JSON.stringify(galleryImages) : null;
+        }
         if (video !== undefined) updateData.video = video || null;
         if (inStock !== undefined) updateData.inStock = Boolean(inStock);
         if (stockCount !== undefined) updateData.stockCount = Number(stockCount);

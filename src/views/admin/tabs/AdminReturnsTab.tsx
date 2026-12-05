@@ -273,7 +273,7 @@ export const AdminReturnsTab: React.FC = () => {
             {/* Modal Header */}
             <div className="bg-[#093624] text-[#F9F295] px-6 py-4 flex items-center justify-between">
               <div>
-                <h4 className="font-bold font-satoshi-bold text-base">
+                <h4 className="font-bold font-satoshi-bold text-base text-white!">
                   Manage Return Request: {selectedReturn.returnNumber}
                 </h4>
                 <p className="text-xs text-white/80">Order Ref: #{selectedReturn.orderId}</p>

@@ -22,12 +22,17 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, showCategory 
   const activeColorObj = product.colors?.find((c) => c.name === selectedColor) || product.colors?.[0];
   const activeColorIndex = product.colors ? product.colors.findIndex((c) => c.name === selectedColor) : 0;
   
-  // Resolve image for the variant: if color has image, use it; otherwise generate standard variant fallback
+  // Resolve image for the variant: if color has image(s), use them; otherwise fallback
   const resolvedFrontImage =
     activeColorObj?.image ||
+    activeColorObj?.images?.[0] ||
     (activeColorIndex > 0 && product.frontImage.includes('/product-')
       ? product.frontImage.replace(/front-img-\d+\.jpg$/, `front-img-${(activeColorIndex % 3) + 1}.jpg`)
       : product.frontImage);
+
+  const resolvedBackImage =
+    activeColorObj?.images?.[1] ||
+    (activeColorObj?.image || activeColorObj?.images?.[0] ? '' : product.backImage);
 
   const handleImageClick = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -56,15 +61,15 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, showCategory 
               src={resolvedFrontImage}
               alt={`${product.name} - ${selectedColor}`}
               className={`w-full h-full object-cover object-top transition-all duration-700 ease-out ${
-                isHovered && product.backImage
+                isHovered && resolvedBackImage
                   ? 'opacity-0 scale-100 pointer-events-none'
-                  : 'opacity-100 scale-100'
+                  : 'opacity-100 scale-100 group-hover:scale-105'
               }`}
               loading="lazy"
             />
-            {product.backImage && (
+            {resolvedBackImage && (
               <img
-                src={product.backImage}
+                src={resolvedBackImage}
                 alt={`${product.name} back view`}
                 className={`absolute inset-0 w-full h-full object-cover object-top transition-all duration-700 ease-out ${
                   isHovered

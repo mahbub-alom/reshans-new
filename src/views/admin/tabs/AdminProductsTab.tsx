@@ -20,6 +20,66 @@ const PAGE_OPTIONS = ['Shop', 'Men', 'Women', 'Collections'] as const;
 const FABRIC_OPTIONS = ['100% Cotton', 'Organic Linen', 'Pure Silk', 'Peruvian Alpaca & Wool', 'Denim Twill', 'Cashmere Blend', 'Cotton Waffle', 'Spandex Stretch'];
 const FIT_OPTIONS = ['Regular Fit', 'Slim Fit', 'Relaxed Fit', 'Oversized', 'Tailored'];
 
+const COLOR_NAME_TO_HEX: Record<string, string> = {
+  black: '#141414',
+  white: '#FFFFFF',
+  red: '#DC2626',
+  maroon: '#800000',
+  crimson: '#991B1B',
+  green: '#16A34A',
+  'deep forest': '#093624',
+  forest: '#093624',
+  olive: '#556B2F',
+  emerald: '#059669',
+  blue: '#2563EB',
+  navy: '#1E3A8A',
+  'navy blue': '#1E3A8A',
+  sky: '#38BDF8',
+  teal: '#0D9488',
+  yellow: '#EAB308',
+  gold: '#D4AF37',
+  mustard: '#CA8A04',
+  cream: '#FFFDD0',
+  beige: '#F5F5DC',
+  oatmeal: '#D6C8B4',
+  brown: '#78350F',
+  tan: '#D2B48C',
+  pink: '#EC4899',
+  rose: '#F43F5E',
+  purple: '#7C3AED',
+  lavender: '#C084FC',
+  orange: '#EA580C',
+  grey: '#6B7280',
+  gray: '#6B7280',
+  charcoal: '#374151',
+  silver: '#CBD5E1',
+};
+
+interface MediaItem {
+  url: string;
+  file?: File;
+}
+
+interface ColorVariantForm {
+  name: string;
+  hex: string;
+  images: MediaItem[];
+}
+
+const uploadFileToCloudinary = async (file: File): Promise<string> => {
+  const uploadData = new FormData();
+  uploadData.append('file', file);
+  const res = await fetch('/api/upload', {
+    method: 'POST',
+    body: uploadData,
+  });
+  const data = await res.json();
+  if (!res.ok || !data.success || !data.url) {
+    throw new Error(data.error || `Failed to upload "${file.name}"`);
+  }
+  return data.url;
+};
+
 export const AdminProductsTab: React.FC = () => {
   const {
     products,
@@ -42,9 +102,8 @@ export const AdminProductsTab: React.FC = () => {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<string | null>(null);
 
-  // Cloudinary upload state
-  const [isUploadingImage, setIsUploadingImage] = useState(false);
-  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  // Submit & media state
+  const [isSaving, setIsSaving] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
 
@@ -61,11 +120,13 @@ export const AdminProductsTab: React.FC = () => {
     badge: undefined as 'new' | 'hot' | 'sale' | undefined,
     frontImage: '',
     backImage: '',
-    video: '',
+    galleryImages: [] as MediaItem[],
+    video: null as MediaItem | null,
     description: '',
     fabric: '',
     fit: '',
     sizes: [] as string[],
+    colors: [] as ColorVariantForm[],
     inStock: true,
     stockCount: '' as number | '',
     isTrending: true,
@@ -106,11 +167,23 @@ export const AdminProductsTab: React.FC = () => {
       badge: prod.badge,
       frontImage: prod.frontImage,
       backImage: prod.backImage || prod.frontImage,
-      video: prod.video || '',
+      galleryImages: [
+        prod.frontImage,
+        ...(prod.backImage && prod.backImage !== prod.frontImage ? [prod.backImage] : []),
+        ...(prod.galleryImages || []),
+      ]
+        .filter((img, idx, arr) => Boolean(img) && arr.indexOf(img) === idx)
+        .map((url) => ({ url })),
+      video: prod.video ? { url: prod.video } : null,
       description: prod.description || '',
       fabric: prod.fabric || '',
       fit: prod.fit || '',
       sizes: prod.sizes || [],
+      colors: (prod.colors || []).map((c) => ({
+        name: c.name || '',
+        hex: c.hex || '#093624',
+        images: (c.images && c.images.length > 0 ? c.images : c.image ? [c.image] : []).map((url) => ({ url })),
+      })),
       inStock: prod.inStock,
       stockCount: prod.stockCount !== undefined ? prod.stockCount : '',
       isTrending: !!prod.isTrending,
@@ -155,56 +228,63 @@ export const AdminProductsTab: React.FC = () => {
     }));
   };
 
-  // Handle Cloudinary Image Upload (Max 2048 KB)
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  // Stage product images locally (uploaded to Cloudinary on form submit)
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file (PNG, JPG, WEBP).', 'error');
-      return;
-    }
-
-    if (file.size > 2048 * 1024) {
-      showToast(
-        `Image exceeds 2048 KB limit (${(file.size / 1024).toFixed(0)} KB).`,
-        'error'
-      );
-      if (fileInputRef.current) fileInputRef.current.value = '';
-      return;
-    }
-
-    setIsUploadingImage(true);
-    try {
-      const uploadData = new FormData();
-      uploadData.append('file', file);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: uploadData,
-      });
-
-      const data = await res.json();
-      if (data.success && data.url) {
-        setFormData((prev) => ({
-          ...prev,
-          frontImage: data.url,
-          backImage: prev.backImage || data.url,
-        }));
-        showToast('Product image uploaded!');
-      } else {
-        showToast(data.error || 'Failed to upload image', 'error');
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select valid image files (PNG, JPG, WEBP).', 'error');
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
       }
-    } catch (err: any) {
-      showToast(err.message || 'Image upload error', 'error');
-    } finally {
-      setIsUploadingImage(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      if (file.size > 2048 * 1024) {
+        showToast(
+          `"${file.name}" exceeds 2048 KB limit (${(file.size / 1024).toFixed(0)} KB).`,
+          'error'
+        );
+        if (fileInputRef.current) fileInputRef.current.value = '';
+        return;
+      }
     }
+
+    const stagedItems: MediaItem[] = files.map((file) => ({
+      url: URL.createObjectURL(file),
+      file,
+    }));
+
+    setFormData((prev) => {
+      const merged = [...prev.galleryImages, ...stagedItems];
+      return {
+        ...prev,
+        galleryImages: merged,
+        frontImage: merged[0]?.url || '',
+        backImage: merged[1]?.url || merged[0]?.url || '',
+      };
+    });
+
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  // Handle Cloudinary Video Upload (Max 25 MB)
-  const handleVideoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleRemoveGalleryImage = (idx: number) => {
+    setFormData((prev) => {
+      const removed = prev.galleryImages[idx];
+      if (removed?.file && removed.url.startsWith('blob:')) {
+        URL.revokeObjectURL(removed.url);
+      }
+      const next = prev.galleryImages.filter((_, i) => i !== idx);
+      return {
+        ...prev,
+        galleryImages: next,
+        frontImage: next[0]?.url || '',
+        backImage: next[1]?.url || next[0]?.url || '',
+      };
+    });
+  };
+
+  // Stage product video locally (uploaded to Cloudinary on form submit)
+  const handleVideoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -222,35 +302,107 @@ export const AdminProductsTab: React.FC = () => {
       return;
     }
 
-    setIsUploadingVideo(true);
-    try {
-      const uploadData = new FormData();
-      uploadData.append('file', file);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: uploadData,
-      });
-
-      const data = await res.json();
-      if (data.success && data.url) {
-        setFormData((prev) => ({
-          ...prev,
-          video: data.url,
-        }));
-        showToast('Product video uploaded!');
-      } else {
-        showToast(data.error || 'Failed to upload video', 'error');
+    const previewUrl = URL.createObjectURL(file);
+    setFormData((prev) => {
+      if (prev.video?.file && prev.video.url.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.video.url);
       }
-    } catch (err: any) {
-      showToast(err.message || 'Video upload error', 'error');
-    } finally {
-      setIsUploadingVideo(false);
-      if (videoInputRef.current) videoInputRef.current.value = '';
-    }
+      return {
+        ...prev,
+        video: { url: previewUrl, file },
+      };
+    });
+
+    if (videoInputRef.current) videoInputRef.current.value = '';
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  // Color Variant Helpers
+  const handleAddColorVariant = () => {
+    setFormData((prev) => ({
+      ...prev,
+      colors: [...prev.colors, { name: '', hex: '#093624', images: [] }],
+    }));
+  };
+
+  const handleRemoveColorVariant = (idx: number) => {
+    setFormData((prev) => {
+      const target = prev.colors[idx];
+      target?.images.forEach((img) => {
+        if (img.file && img.url.startsWith('blob:')) URL.revokeObjectURL(img.url);
+      });
+      return {
+        ...prev,
+        colors: prev.colors.filter((_, i) => i !== idx),
+      };
+    });
+  };
+
+  const handleColorNameChange = (idx: number, rawName: string) => {
+    const matchedHex = COLOR_NAME_TO_HEX[rawName.trim().toLowerCase()];
+    setFormData((prev) => ({
+      ...prev,
+      colors: prev.colors.map((c, i) =>
+        i === idx ? { ...c, name: rawName, ...(matchedHex ? { hex: matchedHex } : {}) } : c
+      ),
+    }));
+  };
+
+  const handleColorHexChange = (idx: number, hex: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      colors: prev.colors.map((c, i) => (i === idx ? { ...c, hex } : c)),
+    }));
+  };
+
+  const handleColorImagesUpload = (
+    idx: number,
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+
+    for (const file of files) {
+      if (!file.type.startsWith('image/')) {
+        showToast('Please select valid image files (PNG, JPG, WEBP).', 'error');
+        e.target.value = '';
+        return;
+      }
+      if (file.size > 2048 * 1024) {
+        showToast(`"${file.name}" exceeds 2048 KB limit.`, 'error');
+        e.target.value = '';
+        return;
+      }
+    }
+
+    const stagedItems: MediaItem[] = files.map((file) => ({
+      url: URL.createObjectURL(file),
+      file,
+    }));
+
+    setFormData((prev) => ({
+      ...prev,
+      colors: prev.colors.map((c, i) =>
+        i === idx ? { ...c, images: [...c.images, ...stagedItems] } : c
+      ),
+    }));
+    e.target.value = '';
+  };
+
+  const handleRemoveColorImage = (colorIdx: number, imgIdx: number) => {
+    setFormData((prev) => ({
+      ...prev,
+      colors: prev.colors.map((c, i) => {
+        if (i !== colorIdx) return c;
+        const removed = c.images[imgIdx];
+        if (removed?.file && removed.url.startsWith('blob:')) {
+          URL.revokeObjectURL(removed.url);
+        }
+        return { ...c, images: c.images.filter((_, j) => j !== imgIdx) };
+      }),
+    }));
+  };
+
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim()) {
       showToast('Product name is required', 'error');
@@ -272,19 +424,66 @@ export const AdminProductsTab: React.FC = () => {
       return;
     }
 
-    if (!formData.frontImage) {
+    const hasAnyImage =
+      formData.galleryImages.length > 0 ||
+      formData.colors.some((c) => c.images.length > 0);
+
+    if (!hasAnyImage) {
       showToast('Product image is required', 'error');
       return;
     }
 
-    const resolvedBrand = formData.brand || brands[0]?.name || 'Reshans Atelier';
-    const resolvedFabric = formData.fabric || '100% Cotton';
-    const resolvedFit = formData.fit || 'Regular Fit';
-    const resolvedSizes = formData.sizes.length > 0 ? formData.sizes : ['S', 'M', 'L', 'XL'];
-    const resolvedStock = formData.stockCount === '' ? 0 : Number(formData.stockCount);
+    setIsSaving(true);
+    try {
+      // 1. Upload all staged product gallery images to Cloudinary
+      const resolvedGalleryUrls = await Promise.all(
+        formData.galleryImages.map(async (item) =>
+          item.file ? await uploadFileToCloudinary(item.file) : item.url
+        )
+      );
 
-    if (editingProduct) {
-      updateProduct(editingProduct.id, {
+      // 2. Upload staged video if any
+      let resolvedVideoUrl: string | undefined;
+      if (formData.video) {
+        resolvedVideoUrl = formData.video.file
+          ? await uploadFileToCloudinary(formData.video.file)
+          : formData.video.url;
+      }
+
+      // 3. Upload staged color variant images
+      const activeColors = formData.colors.filter(
+        (c) => c.name.trim() || c.hex.trim() || c.images.length > 0
+      );
+      const formattedColors = await Promise.all(
+        activeColors.map(async (c, idx) => {
+          const urls = await Promise.all(
+            c.images.map(async (item) =>
+              item.file ? await uploadFileToCloudinary(item.file) : item.url
+            )
+          );
+          return {
+            name: c.name.trim() || `Color ${idx + 1}`,
+            hex: c.hex.trim() || '#093624',
+            image: urls[0] || undefined,
+            images: urls.length > 0 ? urls : undefined,
+          };
+        })
+      );
+
+      const resolvedFrontImage =
+        resolvedGalleryUrls[0] || formattedColors.find((c) => c.image)?.image || '';
+      const resolvedBackImage =
+        resolvedGalleryUrls[1] ||
+        formattedColors.find((c) => c.images && c.images.length > 1)?.images?.[1] ||
+        resolvedFrontImage;
+
+      const resolvedBrand = formData.brand || brands[0]?.name || 'Reshans Atelier';
+      const resolvedFabric = formData.fabric || '100% Cotton';
+      const resolvedFit = formData.fit || 'Regular Fit';
+      const resolvedSizes = formData.sizes.length > 0 ? formData.sizes : ['S', 'M', 'L', 'XL'];
+      const resolvedStock = formData.stockCount === '' ? 0 : Number(formData.stockCount);
+
+      const payload = {
         name: formData.name.trim(),
         page: formData.page,
         category: formData.category,
@@ -294,54 +493,43 @@ export const AdminProductsTab: React.FC = () => {
         originalPrice: formData.originalPrice ? Number(formData.originalPrice) : undefined,
         discount: formData.discount || undefined,
         badge: formData.badge,
-        frontImage: formData.frontImage,
-        backImage: formData.backImage || formData.frontImage,
-        video: formData.video || undefined,
+        frontImage: resolvedFrontImage,
+        backImage: resolvedBackImage,
+        galleryImages: resolvedGalleryUrls.length > 0 ? resolvedGalleryUrls : undefined,
+        video: resolvedVideoUrl,
         description: formData.description.trim(),
         fabric: resolvedFabric,
         fit: resolvedFit,
         sizes: resolvedSizes,
+        colors: formattedColors,
         inStock: formData.inStock,
         stockCount: resolvedStock,
         isTrending: formData.isTrending,
         isBestSeller: formData.isBestSeller,
         isNewArrival: formData.isNewArrival,
-        department: formData.page === 'Men' ? 'men' : formData.page === 'Women' ? 'women' : 'all',
-      });
-    } else {
-      addProduct({
-        name: formData.name.trim(),
-        page: formData.page,
-        category: formData.category,
-        categoryId: formData.categoryId,
-        brand: resolvedBrand,
-        price: Number(formData.price),
-        originalPrice: formData.originalPrice ? Number(formData.originalPrice) : undefined,
-        discount: formData.discount || undefined,
-        badge: formData.badge,
-        rating: 5,
-        reviewsCount: 1,
-        frontImage: formData.frontImage,
-        backImage: formData.backImage || formData.frontImage,
-        video: formData.video || undefined,
-        description: formData.description.trim(),
-        fabric: resolvedFabric,
-        fit: resolvedFit,
-        sizes: resolvedSizes,
-        colors: [
-          { name: 'Deep Forest', hex: '#093624' },
-          { name: 'Oatmeal', hex: '#D6C8B4' },
-        ],
-        inStock: formData.inStock,
-        stockCount: resolvedStock,
-        isTrending: formData.isTrending,
-        isBestSeller: formData.isBestSeller,
-        isNewArrival: formData.isNewArrival,
-        department: formData.page === 'Men' ? 'men' : formData.page === 'Women' ? 'women' : 'all',
-      });
+        department: (formData.page === 'Men'
+          ? 'men'
+          : formData.page === 'Women'
+          ? 'women'
+          : 'all') as 'men' | 'women' | 'all',
+      };
+
+      if (editingProduct) {
+        await updateProduct(editingProduct.id, payload);
+      } else {
+        await addProduct({
+          ...payload,
+          rating: 5,
+          reviewsCount: 1,
+        });
+      }
+
+      setIsModalOpen(false);
+    } catch (err: any) {
+      showToast(err.message || 'Failed to save product media', 'error');
+    } finally {
+      setIsSaving(false);
     }
-
-    setIsModalOpen(false);
   };
 
   // Filter products
@@ -672,79 +860,83 @@ export const AdminProductsTab: React.FC = () => {
 
               {/* Product Media Upload (Image + Video) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Image Upload Card */}
+                {/* Image Upload Card (Single or Multiple Style/Angle Photos) */}
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
                     <label className="text-xs font-satoshi-bold uppercase tracking-wider text-brand-body">
-                      Product Image *
+                      Product Images *
                     </label>
                     <span className="text-[10px] font-satoshi-med text-gray-500">
-                      Max 2048 KB
+                      Max 2048 KB each
                     </span>
                   </div>
                   <input
                     type="file"
                     ref={fileInputRef}
                     accept="image/*"
+                    multiple
                     onChange={handleImageUpload}
                     className="hidden"
                     id="prod-image-file"
                   />
 
-                  {formData.frontImage ? (
-                    <div className="relative h-36 rounded-xs border border-[#EBEBEB] bg-[#F9F9F9] overflow-hidden group">
-                      <img
-                        src={formData.frontImage}
-                        alt="Product preview"
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                        <label
-                          htmlFor="prod-image-file"
-                          className="px-3 py-1.5 bg-white text-[#141414] text-[11px] font-satoshi-bold rounded-xs cursor-pointer hover:bg-[#F9F295] transition-colors flex items-center gap-1"
+                  {formData.galleryImages.length > 0 ? (
+                    <div className="min-h-36 p-2.5 rounded-xs border border-[#EBEBEB] bg-[#F9F9F9] flex flex-wrap gap-2 items-center">
+                      {formData.galleryImages.map((imgItem, idx) => (
+                        <div
+                          key={idx}
+                          className="relative w-16 h-20 rounded-xs overflow-hidden border border-gray-200 bg-white group shrink-0"
                         >
-                          <Upload size={12} />
-                          <span>Replace</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setFormData({ ...formData, frontImage: '', backImage: '' })}
-                          className="p-1.5 bg-red-600 text-white rounded-xs cursor-pointer hover:bg-red-700 transition-colors"
-                          aria-label="Remove image"
-                        >
-                          <X size={13} />
-                        </button>
-                      </div>
+                          <img
+                            src={imgItem.url}
+                            alt={`Product ${idx + 1}`}
+                            className="w-full h-full object-cover"
+                          />
+                          {idx === 0 && (
+                            <span className="absolute bottom-0 inset-x-0 bg-[#093624]/85 text-[#F9F295] text-[9px] font-satoshi-bold text-center py-0.5">
+                              Cover
+                            </span>
+                          )}
+                          {idx === 1 && (
+                            <span className="absolute bottom-0 inset-x-0 bg-black/70 text-white text-[9px] font-satoshi-bold text-center py-0.5">
+                              Hover
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveGalleryImage(idx)}
+                            className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                            aria-label="Remove image"
+                          >
+                            <X size={10} />
+                          </button>
+                        </div>
+                      ))}
+
+                      <label
+                        htmlFor="prod-image-file"
+                        className="w-16 h-20 border-2 border-dashed border-gray-300 hover:border-[#093624] rounded-xs flex flex-col items-center justify-center gap-1 text-gray-500 hover:text-[#093624] cursor-pointer transition-colors shrink-0"
+                      >
+                        <Plus size={16} />
+                        <span className="text-[10px] font-satoshi-bold">Add</span>
+                      </label>
                     </div>
                   ) : (
                     <label
                       htmlFor="prod-image-file"
-                      className={`h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer ${
-                        isUploadingImage ? 'opacity-60 pointer-events-none' : ''
-                      }`}
+                      className="h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer"
                     >
-                      {isUploadingImage ? (
-                        <>
-                          <Loader2 size={22} className="text-[#093624] animate-spin" />
-                          <span className="text-xs font-satoshi-bold text-[#093624]">
-                            Uploading...
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
-                            <ImageIcon size={18} />
-                          </div>
-                          <div>
-                            <p className="text-xs font-satoshi-bold text-[#141414]">
-                              Click to upload image
-                            </p>
-                            <p className="text-[10px] text-gray-500 mt-0.5">
-                              PNG, JPG, WEBP
-                            </p>
-                          </div>
-                        </>
-                      )}
+                      <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
+                        <ImageIcon size={18} />
+                      </div>
+                      <div>
+                        <p className="text-xs font-satoshi-bold text-[#141414]">
+                          Click to upload images
+                        </p>
+                        <p className="text-[10px] text-gray-500 mt-0.5">
+                          PNG, JPG, WEBP (1 or multiple)
+                        </p>
+                      </div>
                     </label>
                   )}
                 </div>
@@ -771,7 +963,7 @@ export const AdminProductsTab: React.FC = () => {
                   {formData.video ? (
                     <div className="relative h-36 rounded-xs border border-[#EBEBEB] bg-black overflow-hidden group">
                       <video
-                        src={formData.video}
+                        src={formData.video.url}
                         controls
                         className="w-full h-full object-cover"
                       />
@@ -785,7 +977,14 @@ export const AdminProductsTab: React.FC = () => {
                         </label>
                         <button
                           type="button"
-                          onClick={() => setFormData({ ...formData, video: '' })}
+                          onClick={() =>
+                            setFormData((prev) => {
+                              if (prev.video?.file && prev.video.url.startsWith('blob:')) {
+                                URL.revokeObjectURL(prev.video.url);
+                              }
+                              return { ...prev, video: null };
+                            })
+                          }
                           className="p-1 bg-red-600 text-white rounded-xs cursor-pointer hover:bg-red-700 transition-colors shadow-xs"
                           aria-label="Remove video"
                         >
@@ -796,35 +995,129 @@ export const AdminProductsTab: React.FC = () => {
                   ) : (
                     <label
                       htmlFor="prod-video-file"
-                      className={`h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer ${
-                        isUploadingVideo ? 'opacity-60 pointer-events-none' : ''
-                      }`}
+                      className="h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer"
                     >
-                      {isUploadingVideo ? (
-                        <>
-                          <Loader2 size={22} className="text-[#093624] animate-spin" />
-                          <span className="text-xs font-satoshi-bold text-[#093624]">
-                            Uploading...
-                          </span>
-                        </>
-                      ) : (
-                        <>
-                          <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
-                            <Video size={18} />
-                          </div>
-                          <div>
-                            <p className="text-xs font-satoshi-bold text-[#141414]">
-                              Click to upload video
-                            </p>
-                            <p className="text-[10px] text-gray-500 mt-0.5">
-                              MP4, WEBM, MOV
-                            </p>
-                          </div>
-                        </>
-                      )}
+                      <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
+                        <Video size={18} />
+                      </div>
+                      <div>
+                        <p className="text-xs font-satoshi-bold text-[#141414]">
+                          Click to upload video
+                        </p>
+                        <p className="text-[10px] text-gray-500 mt-0.5">
+                          MP4, WEBM, MOV
+                        </p>
+                      </div>
                     </label>
                   )}
                 </div>
+              </div>
+
+              {/* Color Variants (Color Picker / Hex / Name + Multiple Photos per Color) */}
+              <div className="p-4 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs space-y-3">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-satoshi-bold uppercase tracking-wider text-brand-body">
+                    Color Variants
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAddColorVariant}
+                    className="px-3 py-1 bg-[#093624] text-[#F9F295] text-[11px] font-satoshi-bold rounded-xs flex items-center gap-1 hover:opacity-90 cursor-pointer"
+                  >
+                    <Plus size={12} />
+                    <span>Add Color</span>
+                  </button>
+                </div>
+
+                {formData.colors.length > 0 && (
+                  <div className="space-y-3">
+                    {formData.colors.map((color, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3 bg-white border border-[#EBEBEB] rounded-xs space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          {/* Color Picker */}
+                          <input
+                            type="color"
+                            value={/^#[0-9A-Fa-f]{6}$/.test(color.hex) ? color.hex : '#093624'}
+                            onChange={(e) => handleColorHexChange(idx, e.target.value.toUpperCase())}
+                            className="w-8 h-8 rounded-xs border border-gray-300 cursor-pointer p-0.5 bg-white shrink-0"
+                            title="Pick color"
+                          />
+
+                          {/* Hex Code Input */}
+                          <input
+                            type="text"
+                            maxLength={7}
+                            value={color.hex}
+                            onChange={(e) => handleColorHexChange(idx, e.target.value)}
+                            placeholder="#093624"
+                            className="w-24 px-2.5 py-1.5 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-mono text-[#141414] focus:outline-none focus:border-[#093624]"
+                          />
+
+                          {/* Color Name Input */}
+                          <input
+                            type="text"
+                            value={color.name}
+                            onChange={(e) => handleColorNameChange(idx, e.target.value)}
+                            placeholder="Color name (e.g. Black, Maroon)"
+                            className="flex-1 min-w-[140px] px-2.5 py-1.5 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs text-xs font-satoshi text-[#141414] focus:outline-none focus:border-[#093624]"
+                          />
+
+                          {/* Upload Photos for this Color */}
+                          <label className="px-2.5 py-1.5 bg-[#093624]/10 hover:bg-[#093624]/20 text-[#093624] text-[11px] font-satoshi-bold rounded-xs cursor-pointer flex items-center gap-1 transition-colors shrink-0">
+                            <Upload size={12} />
+                            <span>Add Photos</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              onChange={(e) => handleColorImagesUpload(idx, e)}
+                              className="hidden"
+                            />
+                          </label>
+
+                          {/* Remove Color Row */}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveColorVariant(idx)}
+                            className="p-1.5 text-gray-400 hover:text-red-600 cursor-pointer"
+                            aria-label="Remove color"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+
+                        {/* Uploaded Photos for this Color */}
+                        {color.images.length > 0 && (
+                          <div className="flex flex-wrap gap-2 pt-1">
+                            {color.images.map((imgItem, imgIdx) => (
+                              <div
+                                key={imgIdx}
+                                className="relative w-14 h-16 rounded-xs overflow-hidden border border-gray-200 group"
+                              >
+                                <img
+                                  src={imgItem.url}
+                                  alt={`${color.name || 'Color'} ${imgIdx + 1}`}
+                                  className="w-full h-full object-cover"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveColorImage(idx, imgIdx)}
+                                  className="absolute top-0.5 right-0.5 w-4 h-4 bg-red-600 text-white rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                                  aria-label="Remove photo"
+                                >
+                                  <X size={10} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Fabric & Fit fields */}
@@ -1005,17 +1298,25 @@ export const AdminProductsTab: React.FC = () => {
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#EBEBEB]">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsModalOpen(false)}
-                  className="px-4 py-2 border border-gray-300 text-xs font-satoshi-bold uppercase tracking-wider text-gray-700 hover:bg-gray-100 rounded-xs transition-colors cursor-pointer"
+                  className="px-4 py-2 border border-gray-300 text-xs font-satoshi-bold uppercase tracking-wider text-gray-700 hover:bg-gray-100 rounded-xs transition-colors cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploadingImage || isUploadingVideo}
-                  className="px-6 py-2 bg-[#093624] hover:opacity-90 text-[#F9F295] text-xs font-satoshi-bold uppercase tracking-wider rounded-xs transition-opacity cursor-pointer shadow-xs disabled:opacity-50"
+                  disabled={isSaving}
+                  className="px-6 py-2 bg-[#093624] hover:opacity-90 text-[#F9F295] text-xs font-satoshi-bold uppercase tracking-wider rounded-xs transition-opacity cursor-pointer shadow-xs disabled:opacity-70 flex items-center gap-2"
                 >
-                  {editingProduct ? 'Save Changes' : 'Create Product'}
+                  {isSaving && <Loader2 size={14} className="animate-spin" />}
+                  <span>
+                    {isSaving
+                      ? 'Saving...'
+                      : editingProduct
+                      ? 'Save Changes'
+                      : 'Create Product'}
+                  </span>
                 </button>
               </div>
             </form>

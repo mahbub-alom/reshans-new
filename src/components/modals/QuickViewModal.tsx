@@ -23,10 +23,12 @@ export const QuickViewModal: React.FC = () => {
 
   const inWishlist = isInWishlist(quickViewProduct.id);
 
-  const images = [quickViewProduct.frontImage];
-  if (quickViewProduct.backImage) {
-    images.push(quickViewProduct.backImage);
-  }
+  const images = [
+    quickViewProduct.frontImage,
+    quickViewProduct.backImage,
+    ...(quickViewProduct.galleryImages || []),
+    ...(quickViewProduct.colors || []).flatMap((c) => [c.image, ...(c.images || [])]),
+  ].filter((img, idx, arr): img is string => Boolean(img) && arr.indexOf(img) === idx);
 
   const handleAddToCart = () => {
     addToCart(quickViewProduct, quantity, selectedColor, selectedSize);
@@ -143,8 +145,9 @@ export const QuickViewModal: React.FC = () => {
                       key={c.name}
                       onClick={() => {
                         setSelectedColor(c.name);
-                        if (c.image) {
-                          setSelectedImage(c.image);
+                        const targetImg = c.image || c.images?.[0];
+                        if (targetImg) {
+                          setSelectedImage(targetImg);
                         }
                       }}
                       title={c.name}

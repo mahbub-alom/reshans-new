@@ -11,10 +11,11 @@ export interface Product {
   reviewsCount: number;
   frontImage: string;
   backImage: string;
+  galleryImages?: string[];
   video?: string;
   description: string;
   sizes: string[];
-  colors: { name: string; hex: string; image?: string }[];
+  colors: { name: string; hex: string; image?: string; images?: string[] }[];
   fabric?: string;
   fit?: string;
   inStock: boolean;

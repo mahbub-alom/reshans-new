@@ -36,7 +36,8 @@ export const AdminCategoriesTab: React.FC = () => {
   // Category Modal State
   const [isCatModalOpen, setIsCatModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryDetail | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [pendingImageFile, setPendingImageFile] = useState<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [catForm, setCatForm] = useState<{
@@ -65,8 +66,19 @@ export const AdminCategoriesTab: React.FC = () => {
     origin: 'Dhaka, Bangladesh',
   });
 
+  const clearPendingImage = () => {
+    setCatForm((prev) => {
+      if (pendingImageFile && prev.image.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.image);
+      }
+      return { ...prev, image: '' };
+    });
+    setPendingImageFile(null);
+  };
+
   const handleOpenAddCat = () => {
     setEditingCategory(null);
+    setPendingImageFile(null);
     setCatForm({
       page: 'Shop',
       name: '',
@@ -80,6 +92,7 @@ export const AdminCategoriesTab: React.FC = () => {
 
   const handleOpenEditCat = (cat: CategoryDetail) => {
     setEditingCategory(cat);
+    setPendingImageFile(null);
     setCatForm({
       page: (cat.page as any) || 'Shop',
       name: cat.name,
@@ -91,70 +104,94 @@ export const AdminCategoriesTab: React.FC = () => {
     setIsCatModalOpen(true);
   };
 
-  const handleImageFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file');
+      showToast('Please select a valid image file (PNG, JPG, WEBP).', 'error');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    setIsUploading(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const res = await fetch('/api/upload', {
-        method: 'POST',
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (data.success && data.url) {
-        setCatForm((prev) => ({ ...prev, image: data.url }));
-        showToast('Image uploaded to Cloudinary successfully!');
-      } else {
-        showToast(data.error || 'Image upload failed');
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Image upload error');
-    } finally {
-      setIsUploading(false);
+    if (file.size > 2048 * 1024) {
+      showToast(
+        `Image exceeds 2048 KB limit (${(file.size / 1024).toFixed(0)} KB).`,
+        'error'
+      );
       if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
     }
+
+    const previewUrl = URL.createObjectURL(file);
+    setCatForm((prev) => {
+      if (pendingImageFile && prev.image.startsWith('blob:')) {
+        URL.revokeObjectURL(prev.image);
+      }
+      return { ...prev, image: previewUrl };
+    });
+    setPendingImageFile(file);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSaveCat = (e: React.FormEvent) => {
+  const handleSaveCat = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!catForm.name.trim()) {
-      showToast('Category name is required');
+      showToast('Category name is required', 'error');
       return;
     }
 
     const slug = catForm.slug.trim() || catForm.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
-    if (editingCategory) {
-      updateCategory(editingCategory.id, {
-        page: catForm.page,
-        name: catForm.name,
-        slug,
-        image: catForm.image || undefined,
-        description: catForm.description,
-        status: catForm.status,
-      });
-    } else {
-      addCategory({
-        page: catForm.page,
-        name: catForm.name,
-        slug,
-        image: catForm.image || undefined,
-        description: catForm.description,
-        status: catForm.status,
-      });
-    }
+    setIsSaving(true);
+    try {
+      let resolvedImageUrl = catForm.image || undefined;
 
-    setIsCatModalOpen(false);
+      if (pendingImageFile) {
+        const uploadData = new FormData();
+        uploadData.append('file', pendingImageFile);
+
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          body: uploadData,
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.url) {
+          throw new Error(data.error || 'Image upload failed');
+        }
+        resolvedImageUrl = data.url;
+        if (catForm.image.startsWith('blob:')) {
+          URL.revokeObjectURL(catForm.image);
+        }
+      }
+
+      if (editingCategory) {
+        updateCategory(editingCategory.id, {
+          page: catForm.page,
+          name: catForm.name.trim(),
+          slug,
+          image: resolvedImageUrl,
+          description: catForm.description.trim(),
+          status: catForm.status,
+        });
+      } else {
+        addCategory({
+          page: catForm.page,
+          name: catForm.name.trim(),
+          slug,
+          image: resolvedImageUrl,
+          description: catForm.description.trim(),
+          status: catForm.status,
+        });
+      }
+
+      setPendingImageFile(null);
+      setIsCatModalOpen(false);
+    } catch (err: any) {
+      showToast(err.message || 'Image upload error', 'error');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleSaveBrand = (e: React.FormEvent) => {
@@ -358,7 +395,7 @@ export const AdminCategoriesTab: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
           <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 border-b border-[#EBEBEB] flex items-center justify-between bg-[#093624] text-white">
-              <h3 className="text-sm font-bold font-satoshi-bold">
+              <h3 className="text-sm font-bold font-satoshi-bold text-white!">
                 {editingCategory ? 'Edit Category' : 'Create Category'}
               </h3>
               <button
@@ -419,62 +456,67 @@ export const AdminCategoriesTab: React.FC = () => {
                 </select>
               </div>
 
-              {/* Category Image (Optional) with Cloudinary Upload */}
+              {/* Category Image (Optional) */}
               <div>
-                <label className="block font-satoshi-bold uppercase tracking-wider text-brand-body mb-1">
-                  Category Image (Optional - Cloudinary Upload)
-                </label>
-                <div className="flex items-center gap-2 mb-2">
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    accept="image/*"
-                    onChange={handleImageFileUpload}
-                    className="hidden"
-                    id="cat-image-file"
-                  />
-                  <label
-                    htmlFor="cat-image-file"
-                    className={`px-3 py-2 bg-[#093624] text-[#F9F295] font-satoshi-bold rounded-xs cursor-pointer flex items-center gap-1.5 hover:opacity-90 ${
-                      isUploading ? 'opacity-50 cursor-not-allowed' : ''
-                    }`}
-                  >
-                    {isUploading ? (
-                      <>
-                        <Loader2 size={13} className="animate-spin" />
-                        <span>Uploading...</span>
-                      </>
-                    ) : (
-                      <>
-                        <Upload size={13} />
-                        <span>Upload Image to Cloudinary</span>
-                      </>
-                    )}
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="font-satoshi-bold uppercase tracking-wider text-brand-body">
+                    Category Image
                   </label>
-
-                  {catForm.image && (
-                    <button
-                      type="button"
-                      onClick={() => setCatForm({ ...catForm, image: '' })}
-                      className="text-red-500 hover:text-red-700 text-[11px] underline"
-                    >
-                      Remove
-                    </button>
-                  )}
+                  <span className="text-[10px] font-satoshi-med text-gray-500">
+                    Max 2048 KB
+                  </span>
                 </div>
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  accept="image/*"
+                  onChange={handleImageFileUpload}
+                  className="hidden"
+                  id="cat-image-file"
+                />
 
-                {catForm.image && (
-                  <div className="flex items-center gap-3 p-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs">
+                {catForm.image ? (
+                  <div className="relative h-36 rounded-xs border border-[#EBEBEB] bg-[#F9F9F9] overflow-hidden group">
                     <img
                       src={catForm.image}
                       alt="Category Preview"
-                      className="w-12 h-14 object-cover rounded-xs border border-gray-200"
+                      className="w-full h-full object-cover"
                     />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[10px] text-gray-500 truncate">{catForm.image}</p>
-                      <span className="text-[9px] text-[#093624] font-satoshi-bold">Cloudinary Hosted</span>
+                    <div className="absolute inset-0 bg-black/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                      <label
+                        htmlFor="cat-image-file"
+                        className="px-3 py-1.5 bg-white text-[#141414] text-[11px] font-satoshi-bold rounded-xs cursor-pointer hover:bg-[#F9F295] transition-colors flex items-center gap-1"
+                      >
+                        <Upload size={12} />
+                        <span>Replace</span>
+                      </label>
+                      <button
+                        type="button"
+                        onClick={clearPendingImage}
+                        className="p-1.5 bg-red-600 text-white rounded-xs cursor-pointer hover:bg-red-700 transition-colors"
+                        aria-label="Remove image"
+                      >
+                        <X size={13} />
+                      </button>
                     </div>
                   </div>
+                ) : (
+                  <label
+                    htmlFor="cat-image-file"
+                    className="h-36 border-2 border-dashed border-gray-300 hover:border-[#093624] bg-[#F9F9F9] hover:bg-[#093624]/5 rounded-xs flex flex-col items-center justify-center gap-2 p-4 text-center transition-colors cursor-pointer"
+                  >
+                    <div className="w-9 h-9 rounded-full bg-[#093624]/10 text-[#093624] flex items-center justify-center">
+                      <ImageIcon size={18} />
+                    </div>
+                    <div>
+                      <p className="text-xs font-satoshi-bold text-[#141414]">
+                        Click to upload image
+                      </p>
+                      <p className="text-[10px] text-gray-500 mt-0.5">
+                        PNG, JPG, WEBP
+                      </p>
+                    </div>
+                  </label>
                 )}
               </div>
 
@@ -495,17 +537,25 @@ export const AdminCategoriesTab: React.FC = () => {
               <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
                 <button
                   type="button"
+                  disabled={isSaving}
                   onClick={() => setIsCatModalOpen(false)}
-                  className="px-3 py-1.5 border border-gray-300 text-gray-700 font-satoshi-bold rounded-xs cursor-pointer"
+                  className="px-3 py-1.5 border border-gray-300 text-gray-700 font-satoshi-bold rounded-xs cursor-pointer disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isUploading}
-                  className="px-5 py-1.5 bg-[#093624] text-[#F9F295] font-satoshi-bold rounded-xs cursor-pointer disabled:opacity-50"
+                  disabled={isSaving}
+                  className="px-5 py-1.5 bg-[#093624] text-[#F9F295] font-satoshi-bold rounded-xs cursor-pointer disabled:opacity-70 flex items-center gap-1.5"
                 >
-                  {editingCategory ? 'Update Category' : 'Save Category'}
+                  {isSaving && <Loader2 size={13} className="animate-spin" />}
+                  <span>
+                    {isSaving
+                      ? 'Saving...'
+                      : editingCategory
+                      ? 'Update Category'
+                      : 'Save Category'}
+                  </span>
                 </button>
               </div>
             </form>
@@ -518,7 +568,7 @@ export const AdminCategoriesTab: React.FC = () => {
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
           <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 border-b border-[#EBEBEB] flex items-center justify-between bg-[#093624] text-white">
-              <h3 className="text-sm font-bold font-satoshi-bold">Add Fashion Label / Brand</h3>
+              <h3 className="text-sm font-bold font-satoshi-bold text-white!">Add Fashion Label</h3>
               <button
                 onClick={() => setIsBrandModalOpen(false)}
                 className="p-1 text-white/70 hover:text-white cursor-pointer"

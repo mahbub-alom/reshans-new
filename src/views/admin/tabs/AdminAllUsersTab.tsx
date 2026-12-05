@@ -268,9 +268,7 @@ export const AdminAllUsersTab: React.FC = () => {
           </div>
           <div>
             <div className="font-satoshi-bold text-base">Users & Access Control Management</div>
-            <div className="text-xs text-white/70">
-              Manage registered customer accounts, change passwords, block/unblock, and inspect full order performance history.
-            </div>
+            
           </div>
         </div>
 
@@ -499,7 +497,7 @@ export const AdminAllUsersTab: React.FC = () => {
                   {selectedUser.name ? selectedUser.name.charAt(0).toUpperCase() : 'U'}
                 </div>
                 <div>
-                  <h3 className="text-base font-bold font-satoshi-bold leading-tight">
+                  <h3 className="text-base font-bold font-satoshi-bold leading-tight text-white!">
                     {selectedUser.name}
                   </h3>
                   <p className="text-xs text-white/70">{selectedUser.email}</p>

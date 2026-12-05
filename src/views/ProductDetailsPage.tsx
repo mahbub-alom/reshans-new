@@ -62,12 +62,13 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
 
   // Gallery Media Items (Images + Video if provided)
   const colorVariantImages = (product.colors || [])
-    .map((c) => c.image)
+    .flatMap((c) => [c.image, ...(c.images || [])])
     .filter((img): img is string => Boolean(img));
 
   const uniqueImageUrls = [
     product.frontImage,
     product.backImage || product.frontImage,
+    ...(product.galleryImages || []),
     ...colorVariantImages,
   ].filter((img, idx, arr) => arr.indexOf(img) === idx);
 
@@ -529,9 +530,10 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
                           type="button"
                           onClick={() => {
                             setSelectedColor(c.name);
-                            if (c.image) {
+                            const targetImg = c.image || c.images?.[0];
+                            if (targetImg) {
                               const imgIdx = galleryMedia.findIndex(
-                                (m) => m.type === 'image' && m.url === c.image
+                                (m) => m.type === 'image' && m.url === targetImg
                               );
                               if (imgIdx !== -1) {
                                 setActiveMediaIndex(imgIdx);

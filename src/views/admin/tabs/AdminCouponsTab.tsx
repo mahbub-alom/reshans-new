@@ -1,17 +1,16 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   Tag,
   Plus,
   Trash2,
   Calendar,
-  Percent,
-  DollarSign,
-  CheckCircle2,
-  XCircle,
   Copy,
   X,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { Coupon } from '../../../types';
 import { useShop } from '../../../context/ShopContext';
@@ -21,15 +20,62 @@ export const AdminCouponsTab: React.FC = () => {
     useShop();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const calendarRef = useRef<HTMLDivElement>(null);
+
+  const formatYMD = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const getTodayYMD = () => formatYMD(new Date());
+
   const [form, setForm] = useState({
     code: '',
     discountType: 'percentage' as 'percentage' | 'fixed',
     discountValue: '15',
     minSpend: '2500',
-    expiryDate: '2026-06-30',
+    expiryDate: getTodayYMD(),
     usageLimit: '300',
     isActive: true,
   });
+
+  // Custom calendar view month state (starts at current month)
+  const [viewDate, setViewDate] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
+        setIsCalendarOpen(false);
+      }
+    };
+    if (isCalendarOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCalendarOpen]);
+
+  const formatReadableDate = (ymd: string) => {
+    const parsed = new Date(ymd + 'T00:00:00');
+    if (Number.isNaN(parsed.getTime())) return ymd;
+    return parsed.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
+
+  const applyDatePreset = (daysToAdd: number | 'end_of_month') => {
+    const now = new Date();
+    const target =
+      daysToAdd === 'end_of_month'
+        ? new Date(now.getFullYear(), now.getMonth() + 1, 0)
+        : new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysToAdd);
+    setForm((prev) => ({ ...prev, expiryDate: formatYMD(target) }));
+    setViewDate(new Date(target.getFullYear(), target.getMonth(), 1));
+    setIsCalendarOpen(false);
+  };
 
   const handleCreateCoupon = (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +96,7 @@ export const AdminCouponsTab: React.FC = () => {
       discountType: 'percentage',
       discountValue: '15',
       minSpend: '2500',
-      expiryDate: '2026-06-30',
+      expiryDate: getTodayYMD(),
       usageLimit: '300',
       isActive: true,
     });
@@ -181,8 +227,8 @@ export const AdminCouponsTab: React.FC = () => {
       {/* 3. New Coupon Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-md w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
-            <div className="p-4 border-b border-[#EBEBEB] flex items-center justify-between bg-[#093624] text-white">
+          <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-md w-full animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-4 border-b border-[#EBEBEB] flex items-center justify-between bg-[#093624] text-white rounded-t-xs">
               <h3 className="text-sm font-bold font-satoshi-bold text-white!">Create Promo Voucher</h3>
               <button
                 onClick={() => setIsModalOpen(false)}
@@ -281,16 +327,149 @@ export const AdminCouponsTab: React.FC = () => {
                 </div>
               </div>
 
-              <div>
+              <div className="relative" ref={calendarRef}>
                 <label className="block font-satoshi-bold uppercase tracking-wider text-brand-body mb-1">
                   Expiry Date
                 </label>
-                <input
-                  type="date"
-                  value={form.expiryDate}
-                  onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
-                  className="w-full px-3 py-2 bg-[#F9F9F9] border border-[#EBEBEB] rounded-xs focus:outline-none focus:border-[#093624]"
-                />
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const parsed = new Date(form.expiryDate + 'T00:00:00');
+                    if (!Number.isNaN(parsed.getTime())) {
+                      setViewDate(new Date(parsed.getFullYear(), parsed.getMonth(), 1));
+                    }
+                    setIsCalendarOpen((prev) => !prev);
+                  }}
+                  className={`w-full px-3 py-2.5 bg-[#F9F9F9] border rounded-xs flex items-center justify-between text-left transition-colors cursor-pointer ${
+                    isCalendarOpen
+                      ? 'border-[#093624] ring-2 ring-[#093624]/15 bg-white'
+                      : 'border-[#EBEBEB] hover:border-[#093624]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-xs bg-[#093624]/10 text-[#093624] flex items-center justify-center shrink-0">
+                      <Calendar size={14} />
+                    </div>
+                    <div>
+                      <div className="text-xs font-satoshi-bold text-[#141414]">
+                        {formatReadableDate(form.expiryDate)}
+                      </div>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={15}
+                    className={`text-gray-400 transition-transform duration-200 ${
+                      isCalendarOpen ? 'rotate-180 text-[#093624]' : ''
+                    }`}
+                  />
+                </button>
+
+                {isCalendarOpen && (() => {
+                  const year = viewDate.getFullYear();
+                  const month = viewDate.getMonth();
+                  const firstDayOfMonth = new Date(year, month, 1).getDay();
+                  const daysInMonth = new Date(year, month + 1, 0).getDate();
+                  const today = new Date();
+                  const todayStart = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+                  const todayKey = formatYMD(today);
+
+                  const cells: (number | null)[] = [];
+                  for (let i = 0; i < firstDayOfMonth; i++) cells.push(null);
+                  for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+
+                  return (
+                    <div className="absolute left-0 right-0 bottom-full mb-2 z-50 bg-white border border-[#EBEBEB] rounded-xs shadow-2xl p-3.5 animate-in fade-in zoom-in-95 duration-150">
+                      {/* Quick Presets */}
+                      <div className="flex flex-wrap gap-1.5 pb-2.5 mb-2.5 border-b border-gray-100">
+                        {[
+                          { label: '+7 Days', val: 7 as const },
+                          { label: '+30 Days', val: 30 as const },
+                          { label: '+3 Months', val: 90 as const },
+                          { label: 'Month End', val: 'end_of_month' as const },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => applyDatePreset(preset.val)}
+                            className="px-2 py-1 text-[10px] font-satoshi-bold bg-[#F9F9F9] hover:bg-[#093624] text-[#141414] hover:text-[#F9F295] border border-[#EBEBEB] rounded-xs transition-colors cursor-pointer"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Month Navigation */}
+                      <div className="flex items-center justify-between mb-2.5">
+                        <button
+                          type="button"
+                          onClick={() => setViewDate(new Date(year, month - 1, 1))}
+                          className="w-7 h-7 rounded-xs border border-[#EBEBEB] hover:border-[#093624] hover:bg-[#093624]/5 flex items-center justify-center text-[#141414] cursor-pointer transition-colors"
+                          aria-label="Previous month"
+                        >
+                          <ChevronLeft size={14} />
+                        </button>
+                        <span className="text-xs font-satoshi-bold text-[#141414]">
+                          {viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setViewDate(new Date(year, month + 1, 1))}
+                          className="w-7 h-7 rounded-xs border border-[#EBEBEB] hover:border-[#093624] hover:bg-[#093624]/5 flex items-center justify-center text-[#141414] cursor-pointer transition-colors"
+                          aria-label="Next month"
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+
+                      {/* Weekday Headers */}
+                      <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w) => (
+                          <div key={w} className="text-[10px] font-satoshi-bold text-gray-400 py-1">
+                            {w}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Calendar Days Grid */}
+                      <div className="grid grid-cols-7 gap-1">
+                        {cells.map((day, idx) => {
+                          if (day === null) {
+                            return <div key={`empty-${idx}`} className="h-8" />;
+                          }
+                          const cellDate = new Date(year, month, day);
+                          const cellKey = formatYMD(cellDate);
+                          const isPast = cellDate.getTime() < todayStart;
+                          const isSelected = cellKey === form.expiryDate;
+                          const isToday = cellKey === todayKey;
+
+                          return (
+                            <button
+                              key={cellKey}
+                              type="button"
+                              disabled={isPast}
+                              onClick={() => {
+                                setForm((prev) => ({ ...prev, expiryDate: cellKey }));
+                                setIsCalendarOpen(false);
+                              }}
+                              className={`h-8 rounded-xs text-[11px] font-satoshi-bold transition-all flex items-center justify-center ${
+                                isPast
+                                  ? 'text-gray-300 cursor-not-allowed'
+                                  : isSelected
+                                  ? 'bg-[#093624] text-[#F9F295] shadow-xs cursor-pointer'
+                                  : isToday
+                                  ? 'border border-[#093624] text-[#093624] hover:bg-[#093624]/10 cursor-pointer'
+                                  : 'text-[#141414] hover:bg-[#093624]/10 hover:text-[#093624] cursor-pointer'
+                              }`}
+                            >
+                              {day}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
