@@ -7,7 +7,15 @@ const nextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
-  allowedDevOrigins:["192.168.10.26"]
+  allowedDevOrigins:["192.168.10.26"],
+  async rewrites() {
+    return [
+      {
+        source: '/src/new-folders/:path*',
+        destination: '/api/media/:path*',
+      },
+    ];
+  },
 };
 
 export default nextConfig;

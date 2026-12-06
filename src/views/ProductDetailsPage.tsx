@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Product } from '../types';
 import { PRODUCTS } from '../data/products';
 import { useShop } from '../context/ShopContext';
+import { getImageVariant } from '../lib/imageUrl';
 import { ProductCard } from '../components/product/ProductCard';
 import {
   Heart,
@@ -79,13 +80,17 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
   }
 
   const galleryMedia: MediaItem[] = [
-    ...uniqueImageUrls.map((url) => ({ type: 'image' as const, url, thumb: url })),
+    ...uniqueImageUrls.map((url) => ({
+      type: 'image' as const,
+      url: getImageVariant(url, 'detail'),
+      thumb: getImageVariant(url, 'thumbnail'),
+    })),
     ...(product.video
       ? [
           {
             type: 'video' as const,
             url: product.video,
-            thumb: product.frontImage,
+            thumb: getImageVariant(product.frontImage, 'thumbnail'),
           },
         ]
       : []),
@@ -532,8 +537,9 @@ export const ProductDetailsPage: React.FC<ProductDetailsPageProps> = ({ productI
                             setSelectedColor(c.name);
                             const targetImg = c.image || c.images?.[0];
                             if (targetImg) {
+                              const detailTarget = getImageVariant(targetImg, 'detail');
                               const imgIdx = galleryMedia.findIndex(
-                                (m) => m.type === 'image' && m.url === targetImg
+                                (m) => m.type === 'image' && m.url === detailTarget
                               );
                               if (imgIdx !== -1) {
                                 setActiveMediaIndex(imgIdx);

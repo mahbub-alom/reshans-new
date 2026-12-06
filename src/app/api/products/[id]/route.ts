@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
 import { PRODUCTS } from '@/data/products';
 import { extractAdminFromRequest } from '@/lib/auth';
+import { deleteMediaByUrl } from '@/lib/mediaStorage';
 
 async function verifyAdminAuth(request: Request) {
   return extractAdminFromRequest(request);
@@ -107,7 +108,32 @@ export async function DELETE(
 
     if (process.env.DATABASE_URL) {
       try {
+        const existing = await prisma.product.findUnique({ where: { id } });
         await prisma.product.delete({ where: { id } });
+        if (existing) {
+          const urlsToDelete = new Set<string>();
+          if (existing.frontImage) urlsToDelete.add(existing.frontImage);
+          if (existing.backImage) urlsToDelete.add(existing.backImage);
+          if (existing.video) urlsToDelete.add(existing.video);
+          try {
+            if (existing.galleryImages?.startsWith('[')) {
+              for (const u of JSON.parse(existing.galleryImages)) {
+                if (typeof u === 'string') urlsToDelete.add(u);
+              }
+            }
+          } catch {}
+          try {
+            if (existing.colors?.startsWith('[')) {
+              for (const c of JSON.parse(existing.colors)) {
+                if (c?.image) urlsToDelete.add(c.image);
+                if (Array.isArray(c?.images)) {
+                  for (const u of c.images) if (typeof u === 'string') urlsToDelete.add(u);
+                }
+              }
+            }
+          } catch {}
+          await Promise.allSettled([...urlsToDelete].map((u) => deleteMediaByUrl(u)));
+        }
         return NextResponse.json({ success: true, message: 'Product deleted' });
       } catch (dbErr) {
         console.warn('Prisma product delete failed:', dbErr);

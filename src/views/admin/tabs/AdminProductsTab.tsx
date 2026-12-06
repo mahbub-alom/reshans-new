@@ -69,6 +69,7 @@ interface ColorVariantForm {
 const uploadFileToCloudinary = async (file: File): Promise<string> => {
   const uploadData = new FormData();
   uploadData.append('file', file);
+  uploadData.append('location', 'products');
   const res = await fetch('/api/upload', {
     method: 'POST',
     body: uploadData,
@@ -239,9 +240,9 @@ export const AdminProductsTab: React.FC = () => {
         if (fileInputRef.current) fileInputRef.current.value = '';
         return;
       }
-      if (file.size > 2048 * 1024) {
+      if (file.size > 10 * 1024 * 1024) {
         showToast(
-          `"${file.name}" exceeds 2048 KB limit (${(file.size / 1024).toFixed(0)} KB).`,
+          `"${file.name}" exceeds 10 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`,
           'error'
         );
         if (fileInputRef.current) fileInputRef.current.value = '';
@@ -367,8 +368,8 @@ export const AdminProductsTab: React.FC = () => {
         e.target.value = '';
         return;
       }
-      if (file.size > 2048 * 1024) {
-        showToast(`"${file.name}" exceeds 2048 KB limit.`, 'error');
+      if (file.size > 10 * 1024 * 1024) {
+        showToast(`"${file.name}" exceeds 10 MB limit.`, 'error');
         e.target.value = '';
         return;
       }
@@ -867,7 +868,7 @@ export const AdminProductsTab: React.FC = () => {
                       Product Images *
                     </label>
                     <span className="text-[10px] font-satoshi-med text-gray-500">
-                      Max 2048 KB each
+                      Max 10 MB each
                     </span>
                   </div>
                   <input

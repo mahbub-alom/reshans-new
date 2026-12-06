@@ -4,6 +4,7 @@ import { Product } from '../../types';
 import { useShop } from '../../context/ShopContext';
 import { Eye, Heart, ShoppingBag, Star } from 'lucide-react';
 import { generateProductSlug } from '../../lib/utils';
+import { getImageVariant } from '../../lib/imageUrl';
 
 interface ProductCardProps {
   product: Product;
@@ -23,16 +24,19 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, showCategory 
   const activeColorIndex = product.colors ? product.colors.findIndex((c) => c.name === selectedColor) : 0;
   
   // Resolve image for the variant: if color has image(s), use them; otherwise fallback
-  const resolvedFrontImage =
+  const rawFrontImage =
     activeColorObj?.image ||
     activeColorObj?.images?.[0] ||
     (activeColorIndex > 0 && product.frontImage.includes('/product-')
       ? product.frontImage.replace(/front-img-\d+\.jpg$/, `front-img-${(activeColorIndex % 3) + 1}.jpg`)
       : product.frontImage);
 
-  const resolvedBackImage =
+  const rawBackImage =
     activeColorObj?.images?.[1] ||
     (activeColorObj?.image || activeColorObj?.images?.[0] ? '' : product.backImage);
+
+  const resolvedFrontImage = getImageVariant(rawFrontImage, 'listing');
+  const resolvedBackImage = getImageVariant(rawBackImage, 'listing');
 
   const handleImageClick = (e: React.MouseEvent) => {
     e.preventDefault();

@@ -21,6 +21,7 @@ export const AdminProfileTab: React.FC = () => {
   const [name, setName] = useState(adminProfile.name || '');
   const [email, setEmail] = useState(adminProfile.email || '');
   const [avatar, setAvatar] = useState(adminProfile.avatar || '');
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
@@ -79,16 +80,43 @@ export const AdminProfileTab: React.FC = () => {
     fetchProfile();
   }, []);
 
-  // Update name / avatar
+  // Update name / avatar (uploads staged photo to VPS storage on submit)
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      showToast('Admin display name cannot be blank.');
+      showToast('Admin display name cannot be blank.', 'error');
       return;
     }
 
     try {
       setIsSavingProfile(true);
+      let resolvedAvatarUrl = avatar;
+
+      if (pendingAvatarFile) {
+        setIsUploading(true);
+        const formData = new FormData();
+        formData.append('file', pendingAvatarFile);
+
+        const uploadRes = await fetch('/api/admin/profile/avatar', {
+          method: 'POST',
+          headers: getAuthHeaders(),
+          credentials: 'include',
+          body: formData,
+        });
+
+        const uploadData = await uploadRes.json();
+        if (!uploadRes.ok || !uploadData.success) {
+          showToast(uploadData.error || 'Failed to upload photo', 'error');
+          return;
+        }
+        resolvedAvatarUrl = uploadData.url;
+        if (avatar.startsWith('blob:')) {
+          URL.revokeObjectURL(avatar);
+        }
+        setAvatar(resolvedAvatarUrl);
+        setPendingAvatarFile(null);
+      }
+
       const res = await fetch('/api/admin/profile', {
         method: 'PUT',
         headers: {
@@ -99,94 +127,51 @@ export const AdminProfileTab: React.FC = () => {
         body: JSON.stringify({
           action: 'update_profile',
           name: name.trim(),
-          avatar,
+          avatar: resolvedAvatarUrl,
         }),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast(data.error || 'Failed to update profile');
+        showToast(data.error || 'Failed to update profile', 'error');
         return;
       }
 
       updateAdminProfile({ name: data.admin.name, avatar: data.admin.avatar });
       showToast('Admin profile details updated successfully!');
     } catch (err: any) {
-      showToast(err.message || 'Error updating profile');
+      showToast(err.message || 'Error updating profile', 'error');
     } finally {
+      setIsUploading(false);
       setIsSavingProfile(false);
     }
   };
 
-  // Photo upload to Cloudinary (max 2048 KB)
-  const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  // Stage photo locally on select (max 10 MB, JPEG/JPG/PNG/WebP)
+  const handlePhotoSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validate size: 2048 KB max (2048 * 1024 bytes)
-    const MAX_SIZE = 2048 * 1024;
+    const MAX_SIZE = 10 * 1024 * 1024;
     if (file.size > MAX_SIZE) {
-      showToast(`Image exceeds 2048 KB limit (${(file.size / 1024).toFixed(1)} KB). Please choose a smaller photo.`);
+      showToast(`Image exceeds 10 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB). Please choose a smaller photo.`, 'error');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    // Validate image mime
-    if (!file.type.startsWith('image/')) {
-      showToast('Please select a valid image file (PNG, JPG, WEBP).');
+    if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+      showToast('Please select a valid image file (JPEG, JPG, PNG, WEBP).', 'error');
       if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
-    try {
-      setIsUploading(true);
-      const formData = new FormData();
-      formData.append('file', file);
-
-      const res = await fetch('/api/admin/profile/avatar', {
-        method: 'POST',
-        headers: getAuthHeaders(),
-        credentials: 'include',
-        body: formData,
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        showToast(data.error || 'Failed to upload photo to Cloudinary');
-        return;
-      }
-
-      const newAvatarUrl = data.url;
-      setAvatar(newAvatarUrl);
-
-      // Auto update DB with the Cloudinary image link
-      const updateRes = await fetch('/api/admin/profile', {
-        method: 'PUT',
-        headers: {
-          ...getAuthHeaders(),
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({
-          action: 'update_profile',
-          name,
-          avatar: newAvatarUrl,
-        }),
-      });
-
-      const updateData = await updateRes.json();
-      if (updateData.success) {
-        updateAdminProfile({ avatar: newAvatarUrl });
-        showToast('Profile photo uploaded and updated successfully!');
-      } else {
-        showToast('Photo uploaded to Cloudinary, please click Update Profile to save.');
-      }
-    } catch (err: any) {
-      showToast(err.message || 'Error uploading file');
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
+    const previewUrl = URL.createObjectURL(file);
+    if (pendingAvatarFile && avatar.startsWith('blob:')) {
+      URL.revokeObjectURL(avatar);
     }
+    setPendingAvatarFile(file);
+    setAvatar(previewUrl);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   // Change password with regex enforcement and bcrypt hashing

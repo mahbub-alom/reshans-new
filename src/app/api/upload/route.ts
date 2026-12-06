@@ -1,19 +1,15 @@
 import { NextResponse } from 'next/server';
-import { v2 as cloudinary } from 'cloudinary';
-
-if (process.env.CLOUDINARY_URL) {
-  cloudinary.config({
-    cloudinary_url: process.env.CLOUDINARY_URL,
-  });
-}
-
-const MAX_IMAGE_BYTES = 2048 * 1024; // 2048 KB (2 MB)
-const MAX_VIDEO_BYTES = 25 * 1024 * 1024; // 25 MB standard video limit
+import {
+  saveOptimizedImage,
+  saveVideoFile,
+  deleteMediaByUrl,
+} from '@/lib/mediaStorage';
 
 export async function POST(request: Request) {
   try {
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
+    const location = (formData.get('location') as string | null) || 'products';
 
     if (!file) {
       return NextResponse.json(
@@ -22,56 +18,67 @@ export async function POST(request: Request) {
       );
     }
 
-    const isImage = file.type.startsWith('image/');
     const isVideo = file.type.startsWith('video/');
 
-    if (!isImage && !isVideo) {
-      return NextResponse.json(
-        { success: false, error: 'Only image or video files are permitted' },
-        { status: 400 }
-      );
+    if (isVideo) {
+      const savedVideo = await saveVideoFile(file, location);
+      return NextResponse.json({
+        success: true,
+        url: savedVideo.url,
+        path: savedVideo.relativePath,
+        resourceType: 'video',
+      });
     }
 
-    if (isImage && file.size > MAX_IMAGE_BYTES) {
-      return NextResponse.json(
-        { success: false, error: 'Image size must not exceed 2048 KB (2 MB)' },
-        { status: 400 }
-      );
-    }
-
-    if (isVideo && file.size > MAX_VIDEO_BYTES) {
-      return NextResponse.json(
-        { success: false, error: 'Video size must not exceed 25 MB' },
-        { status: 400 }
-      );
-    }
-
-    const buffer = Buffer.from(await file.arrayBuffer());
-
-    const result = await new Promise<any>((resolve, reject) => {
-      const uploadStream = cloudinary.uploader.upload_stream(
-        {
-          folder: 'reshans_ecommerce',
-          resource_type: isVideo ? 'video' : 'image',
-        },
-        (error, uploadResult) => {
-          if (error) reject(error);
-          else resolve(uploadResult);
-        }
-      );
-      uploadStream.end(buffer);
-    });
+    const saved = await saveOptimizedImage(file, location);
 
     return NextResponse.json({
       success: true,
-      url: result.secure_url || result.url,
-      publicId: result.public_id,
-      resourceType: isVideo ? 'video' : 'image',
+      url: saved.url,
+      urls: saved.urls,
+      paths: saved.paths,
+      resourceType: 'image',
     });
   } catch (error: any) {
-    console.error('Cloudinary upload error:', error);
+    console.error('Media upload error:', error);
+    const status = /invalid|exceeds|allowed|limit/i.test(error?.message || '') ? 400 : 500;
     return NextResponse.json(
-      { success: false, error: error.message || 'Image upload failed' },
+      { success: false, error: error.message || 'Media upload failed' },
+      { status }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    let targetUrl = searchParams.get('url');
+
+    if (!targetUrl) {
+      try {
+        const body = await request.json();
+        targetUrl = body?.url;
+      } catch {
+        // no json body
+      }
+    }
+
+    if (!targetUrl) {
+      return NextResponse.json(
+        { success: false, error: 'Media URL or path is required' },
+        { status: 400 }
+      );
+    }
+
+    const deletedCount = await deleteMediaByUrl(targetUrl);
+    return NextResponse.json({
+      success: true,
+      deletedCount,
+    });
+  } catch (error: any) {
+    console.error('Media delete error:', error);
+    return NextResponse.json(
+      { success: false, error: error.message || 'Media deletion failed' },
       { status: 500 }
     );
   }

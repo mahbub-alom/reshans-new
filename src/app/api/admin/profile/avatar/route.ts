@@ -1,14 +1,6 @@
 import { NextResponse } from 'next/server';
-import { v2 as cloudinary } from 'cloudinary';
 import { extractAdminFromRequest } from '@/lib/auth';
-
-if (process.env.CLOUDINARY_URL) {
-  cloudinary.config({
-    cloudinary_url: process.env.CLOUDINARY_URL,
-  });
-}
-
-const MAX_FILE_SIZE_BYTES = 2048 * 1024; 
+import { saveOptimizedImage } from '@/lib/mediaStorage';
 
 export async function POST(request: Request) {
   try {
@@ -30,58 +22,21 @@ export async function POST(request: Request) {
       );
     }
 
-    // Verify file size: maximum 2048 KB
-    if (file.size > MAX_FILE_SIZE_BYTES) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: `File size exceeds the 2048 KB limit (Current size: ${(file.size / 1024).toFixed(1)} KB). Please choose a smaller image.`,
-        },
-        { status: 400 }
-      );
-    }
-
-    // Verify mimetype: must be an image
-    if (!file.type.startsWith('image/')) {
-      return NextResponse.json(
-        { success: false, error: 'Invalid file format. Please upload an image file (PNG, JPG, WEBP, etc.)' },
-        { status: 400 }
-      );
-    }
-
-    // Read file buffer
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    const base64Data = `data:${file.type};base64,${buffer.toString('base64')}`;
-
-    // Upload to Cloudinary folder 'reshans_avatars'
-    const uploadResult = await cloudinary.uploader.upload(base64Data, {
-      folder: 'reshans_avatars',
-      resource_type: 'image',
-      transformation: [
-        { width: 500, height: 500, crop: 'fill', gravity: 'face' },
-        { quality: 'auto', fetch_format: 'auto' },
-      ],
-    });
-
-    if (!uploadResult || !uploadResult.secure_url) {
-      return NextResponse.json(
-        { success: false, error: 'Cloudinary upload failed' },
-        { status: 500 }
-      );
-    }
+    const saved = await saveOptimizedImage(file, 'profiles');
 
     return NextResponse.json({
       success: true,
-      url: uploadResult.secure_url,
-      publicId: uploadResult.public_id,
-      message: 'Photo uploaded to Cloudinary successfully',
+      url: saved.urls.thumbnail,
+      urls: saved.urls,
+      paths: saved.paths,
+      message: 'Profile photo uploaded and optimized successfully',
     });
   } catch (error: any) {
     console.error('Avatar upload error:', error);
+    const status = /invalid|exceeds|allowed|limit/i.test(error?.message || '') ? 400 : 500;
     return NextResponse.json(
       { success: false, error: error.message || 'File upload error' },
-      { status: 500 }
+      { status }
     );
   }
 }

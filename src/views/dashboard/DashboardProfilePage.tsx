@@ -33,6 +33,7 @@ export const DashboardProfilePage: React.FC = () => {
   const [fullName, setFullName] = useState(currentUser?.name || 'Floyd Miles');
   const [gender, setGender] = useState(currentUser?.gender || 'Male');
   const [dob, setDob] = useState(currentUser?.dob || '10/24/1995');
+  const [pendingAvatarFile, setPendingAvatarFile] = useState<File | null>(null);
   const [email, setEmail] = useState(currentUser?.email || 'floydmiles@gmail.com');
   const [phone, setPhone] = useState(currentUser?.phone || '+880 1700 000 000');
   const [avatar, setAvatar] = useState(currentUser?.avatar || '/assets/img/others/dashboard-avater.jpg');
@@ -136,44 +137,32 @@ export const DashboardProfilePage: React.FC = () => {
     setIsCalendarOpen(false);
   };
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleAvatarChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
 
-      // Validate size (max 2MB)
-      if (file.size > 2 * 1024 * 1024) {
-        showToast('File size exceeds 2MB limit. Please choose a smaller image.', 'error');
+      // Validate format (JPEG, JPG, PNG, WebP)
+      if (!/^image\/(jpeg|jpg|png|webp)$/i.test(file.type)) {
+        showToast('Invalid image format. Only JPEG, JPG, PNG, and WebP are allowed.', 'error');
+        e.target.value = '';
         return;
       }
 
-      // Preview immediately
-      const previewUrl = URL.createObjectURL(file);
-      setAvatar(previewUrl);
-
-      // Upload to server/Cloudinary
-      setIsUploadingAvatar(true);
-      try {
-        const formData = new FormData();
-        formData.append('file', file);
-
-        const res = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-        });
-
-        const data = await res.json();
-        if (data.success && data.url) {
-          setAvatar(data.url);
-          // Persist directly to user profile in DB
-          await updateUserProfile({ avatar: data.url });
-        } else {
-          showToast('Image uploaded locally for session.', 'success');
-        }
-      } catch (err) {
-        console.warn('Avatar upload fallback:', err);
-      } finally {
-        setIsUploadingAvatar(false);
+      // Validate size (max 10MB)
+      if (file.size > 10 * 1024 * 1024) {
+        showToast('File size exceeds 10MB limit. Please choose a smaller image.', 'error');
+        e.target.value = '';
+        return;
       }
+
+      // Preview locally only — upload & DB save happen when clicking Save Changes
+      const previewUrl = URL.createObjectURL(file);
+      if (pendingAvatarFile && avatar.startsWith('blob:')) {
+        URL.revokeObjectURL(avatar);
+      }
+      setPendingAvatarFile(file);
+      setAvatar(previewUrl);
+      e.target.value = '';
     }
   };
 
@@ -182,13 +171,39 @@ export const DashboardProfilePage: React.FC = () => {
     setIsLoading(true);
 
     try {
+      let resolvedAvatarUrl = avatar;
+
+      if (pendingAvatarFile) {
+        setIsUploadingAvatar(true);
+        const formData = new FormData();
+        formData.append('file', pendingAvatarFile);
+        formData.append('location', 'profiles');
+
+        const res = await fetch('/api/upload', {
+          method: 'POST',
+          body: formData,
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          showToast(data.error || 'Image upload failed.', 'error');
+          return;
+        }
+        resolvedAvatarUrl = data.urls?.thumbnail || data.url;
+        if (avatar.startsWith('blob:')) {
+          URL.revokeObjectURL(avatar);
+        }
+        setAvatar(resolvedAvatarUrl);
+        setPendingAvatarFile(null);
+      }
+
       const result = await updateUserProfile({
         name: fullName.trim(),
         email: email.trim(),
         phone: phone.trim(),
         gender,
         dob: dob.trim(),
-        avatar,
+        avatar: resolvedAvatarUrl,
       });
 
       if (result.success) {
@@ -196,6 +211,7 @@ export const DashboardProfilePage: React.FC = () => {
         setTimeout(() => setIsSaved(false), 3500);
       }
     } finally {
+      setIsUploadingAvatar(false);
       setIsLoading(false);
     }
   };
@@ -248,7 +264,7 @@ export const DashboardProfilePage: React.FC = () => {
           {isSaved && (
             <div className="mb-6 p-4 bg-[#F9F295]/50 border border-[#093624] text-[#093624] text-xs font-satoshi-bold flex items-center gap-2">
               <Check size={16} />
-              <span>Your profile information has been successfully updated in database!</span>
+              <span>Your profile information has been updated successfully!</span>
             </div>
           )}
 

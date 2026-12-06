@@ -114,9 +114,9 @@ export const AdminCategoriesTab: React.FC = () => {
       return;
     }
 
-    if (file.size > 2048 * 1024) {
+    if (file.size > 10 * 1024 * 1024) {
       showToast(
-        `Image exceeds 2048 KB limit (${(file.size / 1024).toFixed(0)} KB).`,
+        `Image exceeds 10 MB limit (${(file.size / (1024 * 1024)).toFixed(1)} MB).`,
         'error'
       );
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -150,6 +150,7 @@ export const AdminCategoriesTab: React.FC = () => {
       if (pendingImageFile) {
         const uploadData = new FormData();
         uploadData.append('file', pendingImageFile);
+        uploadData.append('location', 'categories');
 
         const res = await fetch('/api/upload', {
           method: 'POST',
@@ -463,7 +464,7 @@ export const AdminCategoriesTab: React.FC = () => {
                     Category Image
                   </label>
                   <span className="text-[10px] font-satoshi-med text-gray-500">
-                    Max 2048 KB
+                    Max 10 MB
                   </span>
                 </div>
                 <input
