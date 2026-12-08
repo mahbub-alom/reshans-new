@@ -272,7 +272,7 @@ export const AdminOrdersTab: React.FC = () => {
                 <span className="text-[10px] uppercase font-satoshi-bold tracking-widest text-[#F9F295]">
                   Order Fulfillment
                 </span>
-                <h3 className="text-base font-bold font-satoshi-bold flex items-center gap-2">
+                <h3 className="text-base font-bold font-satoshi-bold flex items-center gap-2 text-white!">
                   <span>Order {selectedOrder.id}</span>
                   <span className="text-xs px-2 py-0.5 rounded-full bg-white/20 text-white font-satoshi">
                     {selectedOrder.orderStatus}
@@ -294,15 +294,7 @@ export const AdminOrdersTab: React.FC = () => {
                   <h4 className="text-xs font-satoshi-bold uppercase tracking-wider text-brand-body">
                     Delivery & Consignment Information
                   </h4>
-                  {selectedOrder.user ? (
-                    <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-300 rounded text-[10px] font-bold">
-                      Registered Member Account
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 bg-gray-100 text-gray-700 border border-gray-300 rounded text-[10px] font-bold">
-                      Direct / Checkout Account
-                    </span>
-                  )}
+                  
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -313,15 +305,7 @@ export const AdminOrdersTab: React.FC = () => {
                         <User size={13} />
                         <span>Account Information (Who Placed The Order)</span>
                       </span>
-                      {selectedOrder.user ? (
-                        <span className="px-2 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-300 rounded text-[10px] font-bold">
-                          Member ID: {selectedOrder.user.id.slice(0, 8)}...
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 bg-gray-100 text-gray-700 rounded text-[10px]">
-                          Guest / Direct Session
-                        </span>
-                      )}
+                 
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">

@@ -144,11 +144,10 @@ export async function POST(request: Request) {
       );
     }
 
-    // Requirement 3: Account required
     if (!customerEmail || !customerName) {
       return NextResponse.json(
-        { success: false, error: 'Authentication required: You must be logged in to place an order.' },
-        { status: 401 }
+        { success: false, error: 'Customer name and email are required.' },
+        { status: 400 }
       );
     }
 

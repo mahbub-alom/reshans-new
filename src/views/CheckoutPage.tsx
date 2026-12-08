@@ -57,18 +57,6 @@ export const CheckoutPage: React.FC = () => {
   // If a customer is logged in (role !== 'ADMIN'), do not block them due to a lingering admin session
   const isAdminBlocked = currentUser ? currentUser.role === 'ADMIN' : isAdmin;
 
-  // Requirement 3: Enforce Login / Signup before Checkout.
-  // If not logged in, redirect to login or signup with returnUrl to /checkout.
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('reshans_return_url', '/checkout');
-      }
-      showToast('Please sign in or create an account to proceed with checkout.', 'error');
-      navigate('/login');
-    }
-  }, [isAuthenticated, authLoading]);
-
   const isBuyNow = checkoutMode === 'buy-now' && buyNowItem !== null;
   const activeItems = isBuyNow && buyNowItem ? [buyNowItem] : cart;
 
@@ -148,12 +136,12 @@ export const CheckoutPage: React.FC = () => {
   });
 
   useEffect(() => {
+    if (!isAuthenticated || !currentUser?.id) return;
+
     const fetchSavedAddresses = async () => {
       try {
         const storedToken = localStorage.getItem('reshans_auth_token');
-        const url = currentUser?.id
-          ? `/api/user/addresses?userId=${encodeURIComponent(currentUser.id)}`
-          : '/api/user/addresses';
+        const url = `/api/user/addresses?userId=${encodeURIComponent(currentUser.id)}`;
         const res = await fetch(url, {
           headers: storedToken ? { Authorization: `Bearer ${storedToken}` } : {},
         });
@@ -526,16 +514,6 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    // Requirement 3: Account required
-    if (!isAuthenticated) {
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('reshans_return_url', '/checkout');
-      }
-      showToast('Please sign in or create an account to complete your order.', 'error');
-      navigate('/login');
-      return;
-    }
-
     if (!validateStep1()) {
       setCheckoutStep(1);
       showToast('Please verify your contact and address details.', 'error');
@@ -697,23 +675,7 @@ export const CheckoutPage: React.FC = () => {
               </button>
             </div>
 
-            {isBuyNow && (
-              <div className="flex items-center gap-3 bg-[#F9F295]/50 border border-[#093624]/20 px-4 py-2 rounded-xs text-xs text-[#093624] font-satoshi-bold">
-                <span>Direct Buy Now Mode (1 selected item)</span>
-                {cart.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      clearBuyNow();
-                      navigate('/cart');
-                    }}
-                    className="underline hover:text-[#141414] cursor-pointer"
-                  >
-                    Switch to Cart ({cart.length})
-                  </button>
-                )}
-              </div>
-            )}
+    
           </div>
         </div>
       </div>

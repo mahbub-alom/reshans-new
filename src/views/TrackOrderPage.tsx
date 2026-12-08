@@ -177,26 +177,7 @@ export const TrackOrderPage: React.FC = () => {
             </button>
           </form>
 
-          {/* Quick-Select Recent Tracking Codes */}
-          {sampleCodes.length > 0 && (
-            <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs">
-              <span className="text-[#6D6868]">Recent tracking codes:</span>
-              {sampleCodes.map((item) => (
-                <button
-                  key={item.code}
-                  type="button"
-                  onClick={() => handleQuickSelect(item.code)}
-                  className={`font-mono px-2.5 py-1 rounded-xs border transition-colors cursor-pointer ${
-                    searchedOrder?.trackingNumber === item.code
-                      ? 'bg-[#093624] text-[#F9F295] border-[#093624]'
-                      : 'bg-white text-[#141414] border-gray-300 hover:border-[#093624]'
-                  }`}
-                >
-                  {item.code}
-                </button>
-              ))}
-            </div>
-          )}
+          
         </div>
       </div>
 
