@@ -255,16 +255,24 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     } catch (e) {
       // ignore
     }
-    return PRODUCTS.map((p, idx) => ({
-      ...p,
-      stockCount: p.inStock ? 25 + idx * 5 : 0,
-      sku: `RSH-FSH-${1000 + idx}`,
-      brand: p.category.includes('Casual')
-        ? 'Reshans Casuals'
-        : p.category.includes('Men')
-        ? 'Reshans Atelier'
-        : 'Reshans Studio',
-    }));
+    let menSeq = 0;
+    let womenSeq = 0;
+    return PRODUCTS.map((p, idx) => {
+      const isWomen = p.department === 'women' || p.page === 'Women';
+      const sku = p.sku || (isWomen
+        ? `RS${String(++womenSeq).padStart(3, '0')}`
+        : `R${String(++menSeq).padStart(3, '0')}`);
+      return {
+        ...p,
+        stockCount: p.inStock ? 25 + idx * 5 : 0,
+        sku,
+        brand: p.category.includes('Casual')
+          ? 'Reshans Casuals'
+          : p.category.includes('Men')
+          ? 'Reshans Atelier'
+          : 'Reshans Studio',
+      };
+    });
   });
 
   // Admin orders, customers, categories, brands, coupons, reviews, banners, settings, admin profile

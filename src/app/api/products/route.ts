@@ -294,13 +294,35 @@ export async function POST(request: Request) {
         // Determine department from page
         const department = resolvedPage === 'Men' ? 'men' : resolvedPage === 'Women' ? 'women' : 'all';
 
+        // Auto-generate sequential Dress Code (SKU):
+        // Men -> R001, R002, ... | Women -> RS001, RS002, ...
+        let resolvedSku = body.sku;
+        if (!resolvedSku) {
+          const isWomen = department === 'women' || resolvedPage === 'Women';
+          const prefix = isWomen ? 'RS' : 'R';
+          const pattern = isWomen ? /^RS(\d+)$/i : /^R(\d+)$/i;
+          const existingSkus = await prisma.product.findMany({
+            where: { sku: { startsWith: prefix } },
+            select: { sku: true },
+          });
+          let maxNum = 0;
+          for (const row of existingSkus) {
+            const match = row.sku?.match(pattern);
+            if (match) {
+              const num = parseInt(match[1], 10);
+              if (num > maxNum) maxNum = num;
+            }
+          }
+          resolvedSku = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+        }
+
         const sizesStr = Array.isArray(sizes) ? sizes.join(',') : (sizes || 'S,M,L,XL');
         const colorsStr = Array.isArray(colors) ? JSON.stringify(colors) : (colors || 'Forest Green:#093624');
 
         const newProduct = await prisma.product.create({
           data: {
             name,
-            sku: body.sku || `RSH-${Date.now().toString().slice(-4)}`,
+            sku: resolvedSku,
             description: description || 'Artisanal tailored luxury apparel.',
             price: Number(price),
             originalPrice: body.originalPrice ? Number(body.originalPrice) : null,

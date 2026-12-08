@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import './globals.css';
 import { ShopProvider } from '@/context/ShopContext';
 import { AosInitializer } from '@/components/common/AosInitializer';
+import { MetaPixel } from '@/components/common/MetaPixel';
 import { getStoreSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
@@ -37,6 +38,7 @@ export default async function RootLayout({
     <html lang="en">
       <body className="antialiased bg-white text-[#141414] font-satoshi selection:bg-[#093624] selection:text-[#F9F295]">
         <ShopProvider initialSettings={initialSettings}>
+          <MetaPixel />
           <AosInitializer />
           {children}
         </ShopProvider>
