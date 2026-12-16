@@ -12,6 +12,7 @@ import {
   rateLimitBlockedResponse,
   respondWithFailedAttempt,
   logSecurityEvent,
+  clearAdminCookiesOnResponse,
 } from '@/lib/auth';
 
 export async function POST(request: Request) {
@@ -151,6 +152,7 @@ export async function POST(request: Request) {
       maxAge: SESSION_TTL_SECONDS,
     });
 
+    clearAdminCookiesOnResponse(response);
     return attachDeviceCookie(response, rateCheck.newDeviceCookieValue);
   } catch (error: any) {
     console.error('Login error:', error);

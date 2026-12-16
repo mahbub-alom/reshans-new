@@ -506,6 +506,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
       if (!res.ok || !data.success) {
         return { success: false, error: data.error || 'Login failed' };
       }
+      setCurrentAdmin(null);
+      setAdminAuthToken(null);
+      setAdminPasscodeVerified(false);
+      localStorage.removeItem('reshans_admin_auth_token');
       setCurrentUser(data.user);
       setAuthToken(data.token);
       localStorage.setItem('reshans_auth_token', data.token);
@@ -528,6 +532,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
       if (!res.ok || !data.success) {
         return { success: false, error: data.error || 'Social login failed' };
       }
+      setCurrentAdmin(null);
+      setAdminAuthToken(null);
+      setAdminPasscodeVerified(false);
+      localStorage.removeItem('reshans_admin_auth_token');
       setCurrentUser(data.user);
       setAuthToken(data.token);
       localStorage.setItem('reshans_auth_token', data.token);
@@ -550,6 +558,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
       if (!res.ok || !data.success) {
         return { success: false, error: data.error || 'Registration failed' };
       }
+      setCurrentAdmin(null);
+      setAdminAuthToken(null);
+      setAdminPasscodeVerified(false);
+      localStorage.removeItem('reshans_admin_auth_token');
       setCurrentUser(data.user);
       setAuthToken(data.token);
       localStorage.setItem('reshans_auth_token', data.token);
@@ -689,6 +701,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
           passcodeRequired: Boolean(data.passcodeRequired),
         };
       }
+      setCurrentUser(null);
+      setAuthToken(null);
+      localStorage.removeItem('reshans_auth_token');
       setCurrentAdmin(data.admin);
       setAdminAuthToken(data.token);
       setAdminPasscodeVerified(true);

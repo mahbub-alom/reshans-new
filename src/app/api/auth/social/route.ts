@@ -8,6 +8,7 @@ import {
   recordFailedAttempt,
   resetIpRateLimit,
   logSecurityEvent,
+  clearAdminCookiesOnResponse,
 } from '@/lib/auth';
 
 export async function POST(request: Request) {
@@ -145,6 +146,7 @@ export async function POST(request: Request) {
       maxAge: 7 * 24 * 60 * 60,
     });
 
+    clearAdminCookiesOnResponse(response);
     return response;
   } catch (error: any) {
     console.error('Social auth error:', error);

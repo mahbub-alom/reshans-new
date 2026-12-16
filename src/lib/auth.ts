@@ -660,3 +660,31 @@ export async function invalidateAllAdminSessions(adminId: string) {
     // Ignore error
   }
 }
+
+export function clearCustomerCookieOnResponse(response: NextResponse): NextResponse {
+  response.cookies.set({
+    name: SESSION_COOKIE_NAME,
+    value: '',
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+  return response;
+}
+
+export function clearAdminCookiesOnResponse(response: NextResponse): NextResponse {
+  for (const name of [ADMIN_SESSION_COOKIE_NAME, ADMIN_PASSCODE_COOKIE_NAME]) {
+    response.cookies.set({
+      name,
+      value: '',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 0,
+    });
+  }
+  return response;
+}
