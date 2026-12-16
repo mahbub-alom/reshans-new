@@ -67,6 +67,10 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
     title: 'Banners & Homepage Content',
     subtitle: 'Customize hero slides, promotional banners, and marquee notices',
   },
+  lookbook: {
+    title: 'Shop This Look (Combos)',
+    subtitle: 'Manage 2-product lookbook combos for the homepage New Arrivals section',
+  },
   coupons: {
     title: 'Coupons & Discount Codes',
     subtitle: 'Create promotional vouchers, percentage discounts, and campaigns',

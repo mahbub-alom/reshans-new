@@ -10,6 +10,7 @@ import {
   Layers,
   Boxes,
   Image as ImageIcon,
+  ShoppingBag,
   Tag,
   Star,
   RotateCcw,
@@ -32,6 +33,7 @@ export type AdminTab =
   | 'categories'
   | 'inventory'
   | 'banners'
+  | 'lookbook'
   | 'coupons'
   | 'reviews'
   | 'returns'
@@ -112,6 +114,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       id: 'banners',
       label: 'Campaign Banners',
       icon: <ImageIcon size={18} />,
+    },
+    {
+      id: 'lookbook',
+      label: 'Shop This Look',
+      icon: <ShoppingBag size={18} />,
     },
     {
       id: 'coupons',

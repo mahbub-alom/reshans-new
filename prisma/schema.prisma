@@ -297,6 +297,19 @@ model Banner {
   @@map("banners")
 }
 
+model LookbookSet {
+  id            String   @id @default(uuid())
+  lookbookTitle String
+  lookbookImg   String   @db.Text
+  productsJson  String   @db.Text
+  isActive      Boolean  @default(true)
+  sortOrder     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("lookbook_sets")
+}
+
 model Setting {
   id        String   @id @default(uuid())
   key       String   @unique

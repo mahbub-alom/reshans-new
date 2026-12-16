@@ -196,6 +196,18 @@ export async function POST(request: Request) {
           if (user) resolvedUserId = user.id;
         }
 
+        const candidateIds = (items || [])
+          .map((item: any) => item.product?.id || item.productId)
+          .filter((pid: any): pid is string => typeof pid === 'string' && pid.length > 0);
+        const existingProductRows =
+          candidateIds.length > 0
+            ? await prisma.product.findMany({
+                where: { id: { in: candidateIds } },
+                select: { id: true },
+              })
+            : [];
+        const validProductIds = new Set(existingProductRows.map((p) => p.id));
+
         await prisma.order.create({
           data: {
             id: orderNumber,
@@ -218,15 +230,18 @@ export async function POST(request: Request) {
             shippingZone: shippingZone || null,
             note: body.note || null,
             items: {
-              create: (items || []).map((item: any) => ({
-                productId: item.product?.id || item.productId || null,
-                productName: item.product?.name || item.name || 'Reshans Item',
-                productImage: item.product?.frontImage || item.product?.image || item.image || '',
-                quantity: item.quantity || 1,
-                price: item.product?.price || item.price || 0,
-                selectedColor: item.selectedColor || item.color || null,
-                selectedSize: item.selectedSize || item.size || null,
-              })),
+              create: (items || []).map((item: any) => {
+                const rawPid = item.product?.id || item.productId;
+                return {
+                  productId: rawPid && validProductIds.has(rawPid) ? rawPid : null,
+                  productName: item.product?.name || item.name || 'Reshans Item',
+                  productImage: item.product?.frontImage || item.product?.image || item.image || '',
+                  quantity: item.quantity || 1,
+                  price: item.product?.price || item.price || 0,
+                  selectedColor: item.selectedColor || item.color || null,
+                  selectedSize: item.selectedSize || item.size || null,
+                };
+              }),
             },
           },
         });

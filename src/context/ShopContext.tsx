@@ -16,6 +16,7 @@ import {
   AdminProfile,
   AdminUser,
   AuthUser,
+  LookbookSet,
 } from '../types';
 import { PRODUCTS } from '../data/products';
 import {
@@ -88,10 +89,14 @@ interface ShopContextType {
   navigateToCategory: (category: string) => void;
 
   // Checkout, Coupons & Order Tracking
-  checkoutMode: 'cart' | 'buy-now';
+  checkoutMode: 'cart' | 'buy-now' | 'combo';
   buyNowItem: CartItem | null;
+  comboItems: CartItem[];
   startBuyNow: (product: Product, quantity: number, selectedColor?: string, selectedSize?: string) => void;
+  startComboCheckout: (items: CartItem[]) => void;
+  updateComboQuantity: (quantity: number) => void;
   clearBuyNow: () => void;
+  clearCombo: () => void;
   proceedToCartCheckout: () => void;
   appliedCouponCode: string | null;
   applyCouponCode: (code: string, subtotal: number) => { success: boolean; message: string; discountAmount: number };
@@ -103,7 +108,7 @@ interface ShopContextType {
   trackedCodeQuery: string;
   setTrackedCodeQuery: (code: string) => void;
   placeOrder: (payload: {
-    mode: 'cart' | 'buy-now';
+    mode: 'cart' | 'buy-now' | 'combo';
     items: CartItem[];
     customerName: string;
     customerEmail: string;
@@ -193,6 +198,13 @@ interface ShopContextType {
   banners: WebsiteBanner[];
   updateBanner: (id: string, updated: Partial<WebsiteBanner>) => void;
   toggleBanner: (id: string) => void;
+
+  // Lookbook / Shop This Look Combo Sets
+  lookbookSets: LookbookSet[];
+  refreshLookbookSets: () => Promise<void>;
+  addLookbookSet: (set: Omit<LookbookSet, 'id'>) => Promise<boolean>;
+  updateLookbookSet: (id: string, updated: Partial<LookbookSet>) => Promise<boolean>;
+  deleteLookbookSet: (id: string) => Promise<boolean>;
 
   settings: WebsiteSettings;
   updateSettings: (newSettings: Partial<WebsiteSettings>) => void;
@@ -295,6 +307,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   const [reviews, setReviews] = useState<ReviewItem[]>(INITIAL_REVIEWS);
   const [returnRequests, setReturnRequests] = useState<ReturnRequestItem[]>([]);
   const [banners, setBanners] = useState<WebsiteBanner[]>(INITIAL_BANNERS);
+  const [lookbookSets, setLookbookSets] = useState<LookbookSet[]>([]);
   const [settings, setSettings] = useState<WebsiteSettings>(initialSettings ?? INITIAL_SETTINGS);
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(INITIAL_ADMIN_PROFILE);
 
@@ -314,7 +327,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   useEffect(() => {
     const fetchStoreSettingsCouponsAndBanners = async () => {
       try {
-        const [settingsRes, couponsRes, bannersRes, productsRes, categoriesRes, brandsRes, reviewsRes, ordersRes, returnsRes] = await Promise.all([
+        const [settingsRes, couponsRes, bannersRes, productsRes, categoriesRes, brandsRes, reviewsRes, ordersRes, returnsRes, lookbookRes] = await Promise.all([
           fetch('/api/settings'),
           fetch('/api/coupons'),
           fetch('/api/banners'),
@@ -324,6 +337,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
           fetch('/api/reviews'),
           fetch('/api/orders'),
           fetch('/api/returns'),
+          fetch('/api/lookbook'),
         ]);
 
         const settingsData = await settingsRes.json();
@@ -339,6 +353,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         const bannersData = await bannersRes.json();
         if (bannersData.success && bannersData.banners) {
           setBanners(bannersData.banners);
+        }
+
+        const lookbookData = await lookbookRes.json();
+        if (lookbookData.success && Array.isArray(lookbookData.sets)) {
+          setLookbookSets(lookbookData.sets);
         }
 
         const categoriesData = await categoriesRes.json();
@@ -756,9 +775,10 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     return [];
   });
 
-  // Checkout, Buy Now, Coupon & Order Confirmation state
-  const [checkoutMode, setCheckoutMode] = useState<'cart' | 'buy-now'>('cart');
+  // Checkout, Buy Now, Combo, Coupon & Order Confirmation state
+  const [checkoutMode, setCheckoutMode] = useState<'cart' | 'buy-now' | 'combo'>('cart');
   const [buyNowItem, setBuyNowItem] = useState<CartItem | null>(null);
+  const [comboItems, setComboItems] = useState<CartItem[]>([]);
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
   const [orderNote, setOrderNote] = useState<string>('');
   const [lastConfirmedOrder, setLastConfirmedOrder] = useState<Order | null>(null);
@@ -1019,8 +1039,28 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     setCheckoutMode('cart');
   };
 
+  const startComboCheckout = (items: CartItem[]) => {
+    setBuyNowItem(null);
+    setComboItems(items);
+    setCheckoutMode('combo');
+    closeCart();
+    closeQuickView();
+    navigate('/checkout');
+  };
+
+  const updateComboQuantity = (quantity: number) => {
+    const safeQty = Math.max(1, quantity);
+    setComboItems((prev) => prev.map((item) => ({ ...item, quantity: safeQty })));
+  };
+
+  const clearCombo = () => {
+    setComboItems([]);
+    setCheckoutMode('cart');
+  };
+
   const proceedToCartCheckout = () => {
     setBuyNowItem(null);
+    setComboItems([]);
     setCheckoutMode('cart');
     closeCart();
     navigate('/checkout');
@@ -1182,6 +1222,9 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
 
     if (payload.mode === 'buy-now') {
       setBuyNowItem(null);
+      setCheckoutMode('cart');
+    } else if (payload.mode === 'combo') {
+      setComboItems([]);
       setCheckoutMode('cart');
     } else {
       setCart([]);
@@ -1945,6 +1988,91 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     }
   };
 
+  // Lookbook / Shop This Look Combo Sets
+  const getAdminTokenHeader = (): Record<string, string> => {
+    const token =
+      adminAuthToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
+    return token ? { Authorization: `Bearer ${token}` } : {};
+  };
+
+  const refreshLookbookSets = async () => {
+    try {
+      const res = await fetch('/api/lookbook');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.sets)) {
+        setLookbookSets(data.sets);
+      }
+    } catch (err) {
+      console.warn('Failed to refresh lookbook sets:', err);
+    }
+  };
+
+  const addLookbookSet = async (newSet: Omit<LookbookSet, 'id'>): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/lookbook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAdminTokenHeader() },
+        credentials: 'include',
+        body: JSON.stringify(newSet),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.set) {
+        showToast(data.error || 'Failed to create lookbook combo', 'error');
+        return false;
+      }
+      setLookbookSets((prev) => [data.set, ...prev]);
+      showToast(`Lookbook "${data.set.lookbookTitle}" created!`);
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to create lookbook combo', 'error');
+      return false;
+    }
+  };
+
+  const updateLookbookSet = async (id: string, updated: Partial<LookbookSet>): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/lookbook', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAdminTokenHeader() },
+        credentials: 'include',
+        body: JSON.stringify({ id, ...updated }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.set) {
+        showToast(data.error || 'Failed to update lookbook combo', 'error');
+        return false;
+      }
+      setLookbookSets((prev) => prev.map((s) => (s.id === id ? data.set : s)));
+      showToast('Lookbook combo updated!');
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update lookbook combo', 'error');
+      return false;
+    }
+  };
+
+  const deleteLookbookSet = async (id: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/lookbook?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getAdminTokenHeader(),
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to delete lookbook combo', 'error');
+        return false;
+      }
+      setLookbookSets((prev) => prev.filter((s) => s.id !== id));
+      showToast('Lookbook combo deleted.');
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete lookbook combo', 'error');
+      return false;
+    }
+  };
+
   // Admin Settings & Profile
   const updateSettings = async (newSettings: Partial<WebsiteSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
@@ -2029,8 +2157,12 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         navigateToCategory,
         checkoutMode,
         buyNowItem,
+        comboItems,
         startBuyNow,
+        startComboCheckout,
+        updateComboQuantity,
         clearBuyNow,
+        clearCombo,
         proceedToCartCheckout,
         appliedCouponCode,
         applyCouponCode,
@@ -2078,6 +2210,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         banners,
         updateBanner,
         toggleBanner,
+        lookbookSets,
+        refreshLookbookSets,
+        addLookbookSet,
+        updateLookbookSet,
+        deleteLookbookSet,
         settings,
         updateSettings,
         currentUser,

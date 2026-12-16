@@ -17,6 +17,8 @@ import {
   AlertCircle,
   X,
   ChevronDown,
+  Plus,
+  Minus,
 } from 'lucide-react';
 import { BD_GEO_LOCATIONS, DISPOSABLE_EMAIL_DOMAINS } from '../data/bdGeoData';
 
@@ -36,6 +38,8 @@ export const CheckoutPage: React.FC = () => {
     cart,
     checkoutMode,
     buyNowItem,
+    comboItems,
+    updateComboQuantity,
     clearBuyNow,
     formatPrice,
     navigate,
@@ -58,7 +62,8 @@ export const CheckoutPage: React.FC = () => {
   const isAdminBlocked = currentUser ? currentUser.role === 'ADMIN' : isAdmin;
 
   const isBuyNow = checkoutMode === 'buy-now' && buyNowItem !== null;
-  const activeItems = isBuyNow && buyNowItem ? [buyNowItem] : cart;
+  const isCombo = checkoutMode === 'combo' && comboItems.length > 0;
+  const activeItems = isCombo ? comboItems : isBuyNow && buyNowItem ? [buyNowItem] : cart;
 
   // Checkout Step (1: Info & Delivery, 2: Payment Method) with persistent storage
   const [checkoutStep, setCheckoutStep] = useState<1 | 2>(() => {
@@ -293,7 +298,7 @@ export const CheckoutPage: React.FC = () => {
     0
   );
 
-  const activeCoupon = isBuyNow ? buyNowCouponCode : appliedCouponCode;
+  const activeCoupon = isBuyNow || isCombo ? buyNowCouponCode : appliedCouponCode;
   const discountAmount = calculateDiscount(subtotal, activeCoupon);
 
   // Free shipping threshold from settings (defaults to 2500 BDT)
@@ -318,7 +323,7 @@ export const CheckoutPage: React.FC = () => {
       return;
     }
 
-    if (isBuyNow) {
+    if (isBuyNow || isCombo) {
       const found = coupons.find((c) => c.code.toUpperCase() === clean && c.isActive);
       if (!found) {
         setCouponFeedback({
@@ -354,7 +359,7 @@ export const CheckoutPage: React.FC = () => {
   };
 
   const handleRemovePromo = () => {
-    if (isBuyNow) {
+    if (isBuyNow || isCombo) {
       setBuyNowCouponCode(null);
     } else {
       removeCouponCode();
@@ -528,7 +533,7 @@ export const CheckoutPage: React.FC = () => {
     setIsSubmitting(true);
     setTimeout(() => {
       placeOrder({
-        mode: isBuyNow ? 'buy-now' : 'cart',
+        mode: isCombo ? 'combo' : isBuyNow ? 'buy-now' : 'cart',
         items: activeItems,
         customerName: customerName.trim(),
         customerEmail: customerEmail.trim().toLowerCase(),
@@ -1494,6 +1499,36 @@ export const CheckoutPage: React.FC = () => {
                     {activeItems.reduce((sum, i) => sum + i.quantity, 0)} Items
                   </span>
                 </div>
+
+                {/* Combo Quantity Control (applies to both combo items together) */}
+                {isCombo && (
+                  <div className="p-3 bg-white border border-[#EBEBEB] rounded-xs flex items-center justify-between">
+                    <span className="text-xs font-satoshi-bold uppercase tracking-wider text-[#141414]">
+                      Combo Set Quantity
+                    </span>
+                    <div className="inline-flex items-center border border-gray-300 rounded-xs bg-[#F9F9F9] h-8">
+                      <button
+                        type="button"
+                        onClick={() => updateComboQuantity((comboItems[0]?.quantity || 1) - 1)}
+                        aria-label="Decrease combo quantity"
+                        className="px-2.5 h-full flex items-center justify-center text-[#141414] hover:text-[#093624] cursor-pointer"
+                      >
+                        <Minus size={12} />
+                      </button>
+                      <span className="w-8 text-center text-xs font-satoshi-bold text-[#141414] tabular-nums">
+                        {comboItems[0]?.quantity || 1}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateComboQuantity((comboItems[0]?.quantity || 1) + 1)}
+                        aria-label="Increase combo quantity"
+                        className="px-2.5 h-full flex items-center justify-center text-[#141414] hover:text-[#093624] cursor-pointer"
+                      >
+                        <Plus size={12} />
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Itemized Products */}
                 <div className="divide-y divide-gray-200 max-h-80 overflow-y-auto pr-1">

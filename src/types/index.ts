@@ -263,3 +263,24 @@ export interface AdminProfile {
   lastLogin: string;
 }
 
+export interface LookbookProduct {
+  id: string;
+  name: string;
+  price: number;
+  originalPrice?: number;
+  badge?: string;
+  image: string;
+  description?: string;
+  sizes?: string[];
+  rating?: number;
+}
+
+export interface LookbookSet {
+  id: string;
+  lookbookTitle: string;
+  lookbookImg: string;
+  products: [LookbookProduct, LookbookProduct] | LookbookProduct[];
+  isActive: boolean;
+  sortOrder?: number;
+}
+
