@@ -284,3 +284,11 @@ export interface LookbookSet {
   sortOrder?: number;
 }
 
+export interface ShopgramItem {
+  id: string;
+  image: string;
+  socialUrl: string;
+  caption?: string;
+  isActive: boolean;
+}
+

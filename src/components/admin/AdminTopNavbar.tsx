@@ -71,6 +71,10 @@ const TAB_TITLES: Record<AdminTab, { title: string; subtitle: string }> = {
     title: 'Shop This Look (Combos)',
     subtitle: 'Manage 2-product lookbook combos for the homepage New Arrivals section',
   },
+  shopgram: {
+    title: 'Social Media Gallery',
+    subtitle: 'Upload social gallery photos with clickable links (Instagram, Facebook, TikTok, YouTube)',
+  },
   coupons: {
     title: 'Coupons & Discount Codes',
     subtitle: 'Create promotional vouchers, percentage discounts, and campaigns',

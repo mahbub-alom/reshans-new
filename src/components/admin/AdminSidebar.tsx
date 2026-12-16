@@ -11,6 +11,7 @@ import {
   Boxes,
   Image as ImageIcon,
   ShoppingBag,
+  Share2,
   Tag,
   Star,
   RotateCcw,
@@ -34,6 +35,7 @@ export type AdminTab =
   | 'inventory'
   | 'banners'
   | 'lookbook'
+  | 'shopgram'
   | 'coupons'
   | 'reviews'
   | 'returns'
@@ -119,6 +121,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       id: 'lookbook',
       label: 'Shop This Look',
       icon: <ShoppingBag size={18} />,
+    },
+    {
+      id: 'shopgram',
+      label: 'Social Media',
+      icon: <Share2 size={18} />,
     },
     {
       id: 'coupons',

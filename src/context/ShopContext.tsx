@@ -17,6 +17,7 @@ import {
   AdminUser,
   AuthUser,
   LookbookSet,
+  ShopgramItem,
 } from '../types';
 import { PRODUCTS } from '../data/products';
 import {
@@ -206,6 +207,13 @@ interface ShopContextType {
   updateLookbookSet: (id: string, updated: Partial<LookbookSet>) => Promise<boolean>;
   deleteLookbookSet: (id: string) => Promise<boolean>;
 
+  // Shopgram Social Feed
+  shopgramItems: ShopgramItem[];
+  refreshShopgramItems: () => Promise<void>;
+  addShopgramItem: (item: Omit<ShopgramItem, 'id'>) => Promise<boolean>;
+  updateShopgramItem: (id: string, updated: Partial<ShopgramItem>) => Promise<boolean>;
+  deleteShopgramItem: (id: string) => Promise<boolean>;
+
   settings: WebsiteSettings;
   updateSettings: (newSettings: Partial<WebsiteSettings>) => void;
 
@@ -308,6 +316,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   const [returnRequests, setReturnRequests] = useState<ReturnRequestItem[]>([]);
   const [banners, setBanners] = useState<WebsiteBanner[]>(INITIAL_BANNERS);
   const [lookbookSets, setLookbookSets] = useState<LookbookSet[]>([]);
+  const [shopgramItems, setShopgramItems] = useState<ShopgramItem[]>([]);
   const [settings, setSettings] = useState<WebsiteSettings>(initialSettings ?? INITIAL_SETTINGS);
   const [adminProfile, setAdminProfile] = useState<AdminProfile>(INITIAL_ADMIN_PROFILE);
 
@@ -327,7 +336,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   useEffect(() => {
     const fetchStoreSettingsCouponsAndBanners = async () => {
       try {
-        const [settingsRes, couponsRes, bannersRes, productsRes, categoriesRes, brandsRes, reviewsRes, ordersRes, returnsRes, lookbookRes] = await Promise.all([
+        const [settingsRes, couponsRes, bannersRes, productsRes, categoriesRes, brandsRes, reviewsRes, ordersRes, returnsRes, lookbookRes, shopgramRes] = await Promise.all([
           fetch('/api/settings'),
           fetch('/api/coupons'),
           fetch('/api/banners'),
@@ -338,6 +347,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
           fetch('/api/orders'),
           fetch('/api/returns'),
           fetch('/api/lookbook'),
+          fetch('/api/shopgram'),
         ]);
 
         const settingsData = await settingsRes.json();
@@ -358,6 +368,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         const lookbookData = await lookbookRes.json();
         if (lookbookData.success && Array.isArray(lookbookData.sets)) {
           setLookbookSets(lookbookData.sets);
+        }
+
+        const shopgramData = await shopgramRes.json();
+        if (shopgramData.success && Array.isArray(shopgramData.items)) {
+          setShopgramItems(shopgramData.items);
         }
 
         const categoriesData = await categoriesRes.json();
@@ -2073,6 +2088,84 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     }
   };
 
+  // Shopgram Social Feed Handlers
+  const refreshShopgramItems = async () => {
+    try {
+      const res = await fetch('/api/shopgram');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.items)) {
+        setShopgramItems(data.items);
+      }
+    } catch (err) {
+      console.warn('Failed to refresh shopgram items:', err);
+    }
+  };
+
+  const addShopgramItem = async (newItem: Omit<ShopgramItem, 'id'>): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/shopgram', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...getAdminTokenHeader() },
+        credentials: 'include',
+        body: JSON.stringify(newItem),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.item) {
+        showToast(data.error || 'Failed to add social post', 'error');
+        return false;
+      }
+      setShopgramItems((prev) => [data.item, ...prev]);
+      showToast('Shopgram post added!');
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to add social post', 'error');
+      return false;
+    }
+  };
+
+  const updateShopgramItem = async (id: string, updated: Partial<ShopgramItem>): Promise<boolean> => {
+    try {
+      const res = await fetch('/api/shopgram', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...getAdminTokenHeader() },
+        credentials: 'include',
+        body: JSON.stringify({ id, ...updated }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success || !data.item) {
+        showToast(data.error || 'Failed to update social post', 'error');
+        return false;
+      }
+      setShopgramItems((prev) => prev.map((it) => (it.id === id ? data.item : it)));
+      showToast('Shopgram post updated!');
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to update social post', 'error');
+      return false;
+    }
+  };
+
+  const deleteShopgramItem = async (id: string): Promise<boolean> => {
+    try {
+      const res = await fetch(`/api/shopgram?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: getAdminTokenHeader(),
+        credentials: 'include',
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to delete social post', 'error');
+        return false;
+      }
+      setShopgramItems((prev) => prev.filter((it) => it.id !== id));
+      showToast('Shopgram post deleted.');
+      return true;
+    } catch (err: any) {
+      showToast(err?.message || 'Failed to delete social post', 'error');
+      return false;
+    }
+  };
+
   // Admin Settings & Profile
   const updateSettings = async (newSettings: Partial<WebsiteSettings>) => {
     setSettings((prev) => ({ ...prev, ...newSettings }));
@@ -2215,6 +2308,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         addLookbookSet,
         updateLookbookSet,
         deleteLookbookSet,
+        shopgramItems,
+        refreshShopgramItems,
+        addShopgramItem,
+        updateShopgramItem,
+        deleteShopgramItem,
         settings,
         updateSettings,
         currentUser,

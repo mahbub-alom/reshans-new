@@ -12,6 +12,7 @@ import { AdminCategoriesTab } from './tabs/AdminCategoriesTab';
 import { AdminInventoryTab } from './tabs/AdminInventoryTab';
 import { AdminBannersTab } from './tabs/AdminBannersTab';
 import { AdminLookbookTab } from './tabs/AdminLookbookTab';
+import { AdminShopgramTab } from './tabs/AdminShopgramTab';
 import { AdminCouponsTab } from './tabs/AdminCouponsTab';
 import { AdminReviewsTab } from './tabs/AdminReviewsTab';
 import { AdminReturnsTab } from './tabs/AdminReturnsTab';
@@ -32,6 +33,7 @@ export const AdminDashboardPage: React.FC = () => {
     if (currentPath.includes('/admin/inventory')) return 'inventory';
     if (currentPath.includes('/admin/banners')) return 'banners';
     if (currentPath.includes('/admin/lookbook')) return 'lookbook';
+    if (currentPath.includes('/admin/shopgram')) return 'shopgram';
     if (currentPath.includes('/admin/coupons')) return 'coupons';
     if (currentPath.includes('/admin/reviews')) return 'reviews';
     if (currentPath.includes('/admin/returns')) return 'returns';
@@ -77,6 +79,8 @@ export const AdminDashboardPage: React.FC = () => {
         return <AdminBannersTab />;
       case 'lookbook':
         return <AdminLookbookTab />;
+      case 'shopgram':
+        return <AdminShopgramTab />;
       case 'coupons':
         return <AdminCouponsTab />;
       case 'reviews':
