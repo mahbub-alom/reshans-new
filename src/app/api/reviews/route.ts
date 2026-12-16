@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { INITIAL_REVIEWS } from '@/data/adminInitialData';
+import { extractAdminFromRequest } from '@/lib/auth';
 
 export async function GET(request: Request) {
   try {
@@ -20,24 +21,22 @@ export async function GET(request: Request) {
           orderBy: { createdAt: 'desc' },
         });
 
-        if (dbReviews && dbReviews.length > 0) {
-          const mapped = dbReviews.map((r) => ({
-            id: r.id,
-            productId: r.productId,
-            orderId: (r as any).orderId || undefined,
-            productName: r.product?.name || 'Fashion Item',
-            productImage: r.product?.frontImage || '/assets/img/fashion-1/product/product-1/front-img-1.jpg',
-            customerName: r.customerName || r.user?.name || 'Verified Buyer',
-            customerAvatar: r.customerAvatar || r.user?.avatar || '/assets/img/others/dashboard-avater.jpg',
-            customerEmail: r.user?.email || undefined,
-            rating: r.rating,
-            comment: r.comment,
-            date: r.createdAt.toISOString().split('T')[0],
-            isVerified: r.isVerified,
-            status: (r.status as 'approved' | 'pending' | 'rejected' | 'hidden') || 'approved',
-          }));
-          return NextResponse.json({ success: true, reviews: mapped });
-        }
+        const mapped = dbReviews.map((r) => ({
+          id: r.id,
+          productId: r.productId,
+          orderId: (r as any).orderId || undefined,
+          productName: r.product?.name || 'Fashion Item',
+          productImage: r.product?.frontImage || '/assets/img/fashion-1/product/product-1/front-img-1.jpg',
+          customerName: r.customerName || r.user?.name || 'Verified Buyer',
+          customerAvatar: r.customerAvatar || r.user?.avatar || '/assets/img/others/dashboard-avater.jpg',
+          customerEmail: r.user?.email || undefined,
+          rating: r.rating,
+          comment: r.comment,
+          date: r.createdAt.toISOString().split('T')[0],
+          isVerified: r.isVerified,
+          status: (r.status as 'approved' | 'pending' | 'rejected' | 'hidden') || 'approved',
+        }));
+        return NextResponse.json({ success: true, reviews: mapped });
       } catch (err) {
         console.warn('Prisma reviews fetch fallback:', err);
       }
@@ -186,6 +185,14 @@ export async function POST(request: Request) {
 
 export async function PUT(request: Request) {
   try {
+    const admin = await extractAdminFromRequest(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Administrator privileges required' },
+        { status: 403 }
+      );
+    }
+
     const body = await request.json();
     const { id, status } = body;
 
@@ -239,8 +246,12 @@ export async function PUT(request: Request) {
           },
           message: `Review ${status} successfully!`,
         });
-      } catch (dbErr) {
-        console.warn('Prisma update review fallback:', dbErr);
+      } catch (dbErr: any) {
+        console.error('Prisma update review error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: dbErr?.message || 'Failed to update review in database' },
+          { status: dbErr?.code === 'P2025' ? 404 : 500 }
+        );
       }
     }
 
@@ -259,6 +270,14 @@ export async function PUT(request: Request) {
 
 export async function DELETE(request: Request) {
   try {
+    const admin = await extractAdminFromRequest(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: 'Unauthorized: Administrator privileges required' },
+        { status: 403 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -272,30 +291,39 @@ export async function DELETE(request: Request) {
     if (process.env.DATABASE_URL) {
       try {
         const existing = await prisma.review.findUnique({ where: { id } });
-        if (existing) {
-          const productId = existing.productId;
-          await prisma.review.delete({ where: { id } });
-
-          // Re-calculate product ratings
-          const approvedReviews = await prisma.review.findMany({
-            where: { productId, status: 'approved' },
-          });
-          const avgRating =
-            approvedReviews.length > 0
-              ? approvedReviews.reduce((sum, r) => sum + r.rating, 0) / approvedReviews.length
-              : 5.0;
-          await prisma.product.update({
-            where: { id: productId },
-            data: {
-              rating: Math.round(avgRating * 10) / 10,
-              reviewsCount: approvedReviews.length,
-            },
-          });
-
-          return NextResponse.json({ success: true, message: 'Review deleted successfully' });
+        if (!existing) {
+          return NextResponse.json(
+            { success: false, error: 'Review not found in database' },
+            { status: 404 }
+          );
         }
-      } catch (dbErr) {
-        console.warn('Prisma delete review fallback:', dbErr);
+
+        const productId = existing.productId;
+        await prisma.review.delete({ where: { id } });
+
+        // Re-calculate product ratings
+        const approvedReviews = await prisma.review.findMany({
+          where: { productId, status: 'approved' },
+        });
+        const avgRating =
+          approvedReviews.length > 0
+            ? approvedReviews.reduce((sum, r) => sum + r.rating, 0) / approvedReviews.length
+            : 5.0;
+        await prisma.product.update({
+          where: { id: productId },
+          data: {
+            rating: Math.round(avgRating * 10) / 10,
+            reviewsCount: approvedReviews.length,
+          },
+        });
+
+        return NextResponse.json({ success: true, message: 'Review deleted successfully' });
+      } catch (dbErr: any) {
+        console.error('Prisma delete review error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: dbErr?.message || 'Failed to delete review from database' },
+          { status: 500 }
+        );
       }
     }
 

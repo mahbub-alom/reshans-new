@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Star,
   Check,
@@ -16,8 +16,14 @@ import { ReviewItem } from '../../../types';
 import { useShop } from '../../../context/ShopContext';
 
 export const AdminReviewsTab: React.FC = () => {
-  const { reviews, approveReview, rejectReview, toggleHideReview, deleteReview } = useShop();
+  const { reviews, refreshReviews, approveReview, rejectReview, toggleHideReview, deleteReview } = useShop();
   const [filter, setFilter] = useState<'all' | 'pending' | 'approved' | 'rejected' | 'hidden'>('all');
+  const [deleteConfirmReview, setDeleteConfirmReview] = useState<ReviewItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  useEffect(() => {
+    refreshReviews();
+  }, []);
 
   const filteredReviews = reviews.filter((r) => {
     if (filter === 'all') return true;
@@ -215,11 +221,7 @@ export const AdminReviewsTab: React.FC = () => {
 
               {/* Permanent Delete */}
               <button
-                onClick={() => {
-                  if (window.confirm('Are you sure you want to permanently delete this review?')) {
-                    deleteReview(rev.id);
-                  }
-                }}
+                onClick={() => setDeleteConfirmReview(rev)}
                 className="w-full p-1.5 text-gray-400 hover:text-red-600 rounded-xs transition-colors cursor-pointer text-xs flex items-center justify-center gap-1"
                 title="Delete review permanently"
               >
@@ -240,6 +242,66 @@ export const AdminReviewsTab: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Custom Delete Confirmation Modal */}
+      {deleteConfirmReview && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-xs border border-[#EBEBEB] shadow-2xl max-w-sm w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+            <div className="p-4 border-b border-[#EBEBEB] flex items-center justify-between bg-red-600 text-white">
+              <div className="flex items-center gap-2">
+                <Trash2 size={16} />
+                <h4 className="text-sm font-bold font-satoshi-bold text-white!">
+                  Delete Review
+                </h4>
+              </div>
+              <button
+                type="button"
+                disabled={isDeleting}
+                onClick={() => setDeleteConfirmReview(null)}
+                className="p-1 text-white/80 hover:text-white cursor-pointer disabled:opacity-50"
+                aria-label="Close modal"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-xs font-satoshi">
+              <p className="text-[#141414] font-satoshi-med leading-relaxed">
+                Are you sure you want to permanently delete this review by{' '}
+                <strong className="font-satoshi-bold">{deleteConfirmReview.customerName}</strong> for{' '}
+                <strong className="font-satoshi-bold">{deleteConfirmReview.productName}</strong>?
+              </p>
+              <p className="text-[11px] text-gray-500 bg-[#F9F9F9] p-2.5 rounded-xs border border-[#EBEBEB] line-clamp-2">
+                &ldquo;{deleteConfirmReview.comment}&rdquo;
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={() => setDeleteConfirmReview(null)}
+                  className="px-4 py-1.5 border border-gray-300 text-gray-700 font-satoshi-bold rounded-xs hover:bg-gray-50 cursor-pointer disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={isDeleting}
+                  onClick={async () => {
+                    setIsDeleting(true);
+                    await deleteReview(deleteConfirmReview.id);
+                    setIsDeleting(false);
+                    setDeleteConfirmReview(null);
+                  }}
+                  className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-satoshi-bold rounded-xs cursor-pointer disabled:opacity-60"
+                >
+                  {isDeleting ? 'Deleting...' : 'Delete Permanently'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

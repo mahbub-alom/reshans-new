@@ -758,7 +758,7 @@ export const AdminAllUsersTab: React.FC = () => {
             <div className="p-5 border-b border-[#EBEBEB] flex items-center justify-between bg-[#093624] text-white">
               <div className="flex items-center gap-2">
                 <KeyRound size={18} className="text-[#F9F295]" />
-                <h3 className="text-base font-bold font-satoshi-bold">Change User Password</h3>
+                <h3 className="text-base font-bold font-satoshi-bold text-white!">Change User Password</h3>
               </div>
               <button
                 onClick={() => {
@@ -862,7 +862,7 @@ export const AdminAllUsersTab: React.FC = () => {
                 ) : (
                   <ShieldCheck size={18} className="text-[#F9F295]" />
                 )}
-                <h3 className="text-sm font-bold font-satoshi-bold">
+                <h3 className="text-sm font-bold font-satoshi-bold text-white!">
                   {statusConfirmModal.newStatus === 'Blocked' ? 'Confirm Block User Account' : 'Confirm Unblock User Account'}
                 </h3>
               </div>

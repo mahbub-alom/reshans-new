@@ -352,7 +352,7 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         }
 
         const reviewsData = await reviewsRes.json();
-        if (reviewsData.success && Array.isArray(reviewsData.reviews) && reviewsData.reviews.length > 0) {
+        if (reviewsData.success && Array.isArray(reviewsData.reviews)) {
           setReviews(reviewsData.reviews);
         }
 
@@ -1729,70 +1729,81 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
     }
   };
 
-  const approveReview = async (id: string) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: 'approved' } : r))
-    );
-    showToast(`Review approved and published to display!`);
+  const updateReviewStatusInDb = async (
+    id: string,
+    status: 'approved' | 'rejected' | 'hidden',
+    successMessage: string
+  ) => {
+    const token =
+      adminAuthToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
 
     try {
-      await fetch('/api/reviews', {
+      const res = await fetch('/api/reviews', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, status: 'approved' }),
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        credentials: 'include',
+        body: JSON.stringify({ id, status }),
       });
-    } catch (err) {
-      console.warn('Could not approve review in DB:', err);
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to update review status', 'error');
+        return;
+      }
+
+      setReviews((prev) =>
+        prev.map((r) => (r.id === id ? { ...r, status } : r))
+      );
+      showToast(successMessage);
+    } catch (err: any) {
+      console.warn('Could not update review in DB:', err);
+      showToast(err?.message || 'Failed to update review status', 'error');
     }
   };
 
-  const rejectReview = async (id: string) => {
-    setReviews((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: 'rejected' } : r))
-    );
-    showToast(`Review rejected.`);
+  const approveReview = async (id: string) => {
+    await updateReviewStatusInDb(id, 'approved', 'Review approved and published to display!');
+  };
 
-    try {
-      await fetch('/api/reviews', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, status: 'rejected' }),
-      });
-    } catch (err) {
-      console.warn('Could not reject review in DB:', err);
-    }
+  const rejectReview = async (id: string) => {
+    await updateReviewStatusInDb(id, 'rejected', 'Review rejected.');
   };
 
   const toggleHideReview = async (id: string) => {
     const target = reviews.find((r) => r.id === id);
     const newStatus = target?.status === 'hidden' ? 'approved' : 'hidden';
-
-    setReviews((prev) =>
-      prev.map((r) => (r.id === id ? { ...r, status: newStatus } : r))
+    await updateReviewStatusInDb(
+      id,
+      newStatus,
+      newStatus === 'hidden' ? 'Review hidden from display.' : 'Review unhidden and published!'
     );
-    showToast(newStatus === 'hidden' ? 'Review hidden from display.' : 'Review unhidden and published!');
-
-    try {
-      await fetch('/api/reviews', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, status: newStatus }),
-      });
-    } catch (err) {
-      console.warn('Could not update review visibility in DB:', err);
-    }
   };
 
   const deleteReview = async (id: string) => {
-    setReviews((prev) => prev.filter((r) => r.id !== id));
-    showToast(`Review deleted permanently.`);
+    const token =
+      adminAuthToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
 
     try {
-      await fetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/reviews?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        credentials: 'include',
       });
-    } catch (err) {
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to delete review', 'error');
+        return;
+      }
+
+      setReviews((prev) => prev.filter((r) => r.id !== id));
+      showToast('Review deleted permanently.');
+    } catch (err: any) {
       console.warn('Could not delete review from DB:', err);
+      showToast(err?.message || 'Failed to delete review', 'error');
     }
   };
 
