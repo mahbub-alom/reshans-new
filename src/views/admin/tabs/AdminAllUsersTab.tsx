@@ -211,19 +211,21 @@ export const AdminAllUsersTab: React.FC = () => {
   };
 
   // Search & Filtered list
-  const filteredUsers = users.filter((u) => {
-    const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      u.name.toLowerCase().includes(q) ||
-      u.email.toLowerCase().includes(q) ||
-      (u.phone && u.phone.includes(q)) ||
-      (u.city && u.city.toLowerCase().includes(q));
+  const filteredUsers = users
+    .filter((u) => {
+      const q = searchQuery.toLowerCase();
+      const matchesSearch =
+        u.name.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.phone && u.phone.includes(q)) ||
+        (u.city && u.city.toLowerCase().includes(q));
 
-    const matchesStatus = statusFilter === 'All' || u.status === statusFilter;
-    const matchesRole = roleFilter === 'All' || u.role === roleFilter;
+      const matchesStatus = statusFilter === 'All' || u.status === statusFilter;
+      const matchesRole = roleFilter === 'All' || u.role === roleFilter;
 
-    return matchesSearch && matchesStatus && matchesRole;
-  });
+      return matchesSearch && matchesStatus && matchesRole;
+    })
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
   // Calculate Order Statistics for a User
   const getOrderStats = (userOrders?: UserOrder[]) => {

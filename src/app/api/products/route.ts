@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import prisma from '@/lib/prisma';
 import { PRODUCTS } from '@/data/products';
 import { extractAdminFromRequest } from '@/lib/auth';
+import { deleteMediaByUrl } from '@/lib/mediaStorage';
 
 async function verifyAdminAuth(request: Request) {
   return extractAdminFromRequest(request);
@@ -456,8 +457,8 @@ export async function PUT(request: Request) {
         if (isNewArrival !== undefined) updateData.isNewArrival = Boolean(isNewArrival);
         if (resolvedPage !== undefined) updateData.page = resolvedPage;
         if (department !== undefined) updateData.department = department;
-        if (resolvedCategoryId !== undefined) updateData.categoryId = resolvedCategoryId;
-        if (resolvedBrandId !== undefined) updateData.brandId = resolvedBrandId;
+        if (resolvedCategoryId !== undefined) updateData.categoryId = resolvedCategoryId || null;
+        if (resolvedBrandId !== undefined) updateData.brandId = resolvedBrandId || null;
         if (sizes !== undefined) {
           updateData.sizes = Array.isArray(sizes) ? sizes.join(',') : sizes;
         }
@@ -465,11 +466,58 @@ export async function PUT(request: Request) {
           updateData.colors = Array.isArray(colors) ? JSON.stringify(colors) : colors;
         }
 
-        const updated = await prisma.product.update({
-          where: { id },
-          data: updateData,
-          include: { category: true, brand: true },
-        });
+        const existing = await prisma.product.findUnique({ where: { id } });
+
+        const updated = existing
+          ? await prisma.product.update({
+              where: { id },
+              data: updateData,
+              include: { category: true, brand: true },
+            })
+          : await prisma.product.create({
+              data: {
+                id,
+                name: name || 'Reshans Apparel',
+                description: description || 'Artisanal tailored luxury apparel.',
+                price: price !== undefined ? Number(price) : 0,
+                originalPrice: originalPrice ? Number(originalPrice) : null,
+                discount: discount || null,
+                badge: badge || null,
+                frontImage: frontImage || '/assets/img/fashion-1/product/product-1/front-img-1.jpg',
+                backImage: backImage || frontImage || null,
+                galleryImages:
+                  Array.isArray(galleryImages) && galleryImages.length > 0
+                    ? JSON.stringify(galleryImages)
+                    : null,
+                video: video || null,
+                inStock: inStock !== undefined ? Boolean(inStock) : true,
+                stockCount: stockCount !== undefined ? Number(stockCount) : 20,
+                isTrending: Boolean(isTrending),
+                isBestSeller: Boolean(isBestSeller),
+                isNewArrival: Boolean(isNewArrival),
+                department: department || 'all',
+                page: resolvedPage || 'Shop',
+                sizes: Array.isArray(sizes) ? sizes.join(',') : sizes || 'S,M,L,XL',
+                colors: Array.isArray(colors) ? JSON.stringify(colors) : colors || '[]',
+                categoryId: resolvedCategoryId || null,
+                brandId: resolvedBrandId || null,
+              },
+              include: { category: true, brand: true },
+            });
+
+        let parsedColors = colors;
+        try {
+          if (updated.colors && updated.colors.startsWith('[')) {
+            parsedColors = JSON.parse(updated.colors);
+          }
+        } catch {}
+
+        let parsedGallery = galleryImages;
+        try {
+          if (updated.galleryImages && updated.galleryImages.startsWith('[')) {
+            parsedGallery = JSON.parse(updated.galleryImages);
+          }
+        } catch {}
 
         return NextResponse.json({
           success: true,
@@ -478,10 +526,17 @@ export async function PUT(request: Request) {
             category: updated.category?.name || category,
             page: updated.page || resolvedPage,
             brand: updated.brand?.name || brand,
+            sizes: updated.sizes ? updated.sizes.split(',').map((s) => s.trim()) : sizes,
+            colors: parsedColors,
+            galleryImages: parsedGallery,
           },
         });
-      } catch (dbErr) {
-        console.warn('Prisma product update fallback:', dbErr);
+      } catch (dbErr: any) {
+        console.error('Prisma product update error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: dbErr?.message || 'Database update failed' },
+          { status: 500 }
+        );
       }
     }
 
@@ -516,12 +571,39 @@ export async function DELETE(request: Request) {
 
     if (process.env.DATABASE_URL) {
       try {
-        await prisma.product.delete({
-          where: { id },
-        });
+        const existing = await prisma.product.findUnique({ where: { id } });
+        if (existing) {
+          await prisma.product.delete({ where: { id } });
+          const urlsToDelete = new Set<string>();
+          if (existing.frontImage) urlsToDelete.add(existing.frontImage);
+          if (existing.backImage) urlsToDelete.add(existing.backImage);
+          if (existing.video) urlsToDelete.add(existing.video);
+          try {
+            if (existing.galleryImages?.startsWith('[')) {
+              for (const u of JSON.parse(existing.galleryImages)) {
+                if (typeof u === 'string') urlsToDelete.add(u);
+              }
+            }
+          } catch {}
+          try {
+            if (existing.colors?.startsWith('[')) {
+              for (const c of JSON.parse(existing.colors)) {
+                if (c?.image) urlsToDelete.add(c.image);
+                if (Array.isArray(c?.images)) {
+                  for (const u of c.images) if (typeof u === 'string') urlsToDelete.add(u);
+                }
+              }
+            }
+          } catch {}
+          await Promise.allSettled([...urlsToDelete].map((u) => deleteMediaByUrl(u)));
+        }
         return NextResponse.json({ success: true, message: 'Product deleted successfully' });
-      } catch (dbErr) {
-        console.warn('Prisma delete product fallback:', dbErr);
+      } catch (dbErr: any) {
+        console.error('Prisma delete product error:', dbErr);
+        return NextResponse.json(
+          { success: false, error: dbErr?.message || 'Database delete failed' },
+          { status: 500 }
+        );
       }
     }
 

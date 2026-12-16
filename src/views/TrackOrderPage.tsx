@@ -173,7 +173,7 @@ export const TrackOrderPage: React.FC = () => {
               disabled={isSearchingDb}
               className="h-12 px-7 bg-[#093624] hover:bg-[#052216] disabled:opacity-70 text-[#F9F295] hover:text-white text-xs font-bold uppercase tracking-wider rounded-xs transition-colors cursor-pointer font-satoshi-bold shrink-0 flex items-center justify-center gap-2"
             >
-              <span>{isSearchingDb ? 'Checking DB...' : 'Track Order'}</span>
+              <span>{isSearchingDb ? 'Checking...' : 'Track Order'}</span>
             </button>
           </form>
 

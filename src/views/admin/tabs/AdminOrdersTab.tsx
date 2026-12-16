@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Package,
   Search,
@@ -20,6 +20,10 @@ import {
   RefreshCw,
   Download,
   User,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  ChevronDown,
 } from 'lucide-react';
 import { Order, OrderStatus } from '../../../types';
 import { useShop } from '../../../context/ShopContext';
@@ -37,6 +41,13 @@ export const AdminOrdersTab: React.FC = () => {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'All' | OrderStatus>('All');
+  const [dateFilter, setDateFilter] = useState<string>('');
+  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const [viewDate, setViewDate] = useState<Date>(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [trackingInput, setTrackingInput] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -46,23 +57,78 @@ export const AdminOrdersTab: React.FC = () => {
     refreshOrders();
   }, []);
 
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (calendarRef.current && !calendarRef.current.contains(e.target as Node)) {
+        setIsCalendarOpen(false);
+      }
+    };
+    if (isCalendarOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCalendarOpen]);
+
+  const formatYMD = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+  const extractOrderYMD = (raw?: string): string => {
+    if (!raw) return '';
+    const match = raw.match(/(\d{4}-\d{2}-\d{2})/);
+    if (match) return match[1];
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? '' : formatYMD(parsed);
+  };
+
+  const getOrderTimestamp = (raw?: string): number => {
+    if (!raw) return 0;
+    const normalized = raw.includes('T') ? raw : raw.replace(' ', 'T');
+    const t = new Date(normalized).getTime();
+    return Number.isNaN(t) ? 0 : t;
+  };
+
+  const formatReadableDate = (ymd: string) => {
+    const parsed = new Date(ymd + 'T00:00:00');
+    if (Number.isNaN(parsed.getTime())) return ymd;
+    return parsed.toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
+  };
+
   const handleManualRefresh = async () => {
     setIsRefreshing(true);
     await refreshOrders();
     setIsRefreshing(false);
   };
 
-  const filteredOrders = orders.filter((o) => {
-    const matchesSearch =
-      o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      o.customerPhone.includes(searchQuery) ||
-      (o.trackingNumber && o.trackingNumber.toLowerCase().includes(searchQuery.toLowerCase()));
+  const orderDatesSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const o of orders) {
+      const ymd = extractOrderYMD(o.date);
+      if (ymd) set.add(ymd);
+    }
+    return set;
+  }, [orders]);
 
-    const matchesStatus = statusFilter === 'All' || o.orderStatus === statusFilter;
+  // LIFO (newest first) + search + status + calendar date filter
+  const filteredOrders = useMemo(() => {
+    return orders
+      .filter((o) => {
+        const matchesSearch =
+          o.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          o.customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          o.customerPhone.includes(searchQuery) ||
+          (o.trackingNumber && o.trackingNumber.toLowerCase().includes(searchQuery.toLowerCase()));
 
-    return matchesSearch && matchesStatus;
-  });
+        const matchesStatus = statusFilter === 'All' || o.orderStatus === statusFilter;
+        const matchesDate = !dateFilter || extractOrderYMD(o.date) === dateFilter;
+
+        return matchesSearch && matchesStatus && matchesDate;
+      })
+      .sort((a, b) => getOrderTimestamp(b.date) - getOrderTimestamp(a.date));
+  }, [orders, searchQuery, statusFilter, dateFilter]);
 
   const handleOpenDetails = (ord: Order) => {
     setSelectedOrder(ord);
@@ -121,7 +187,179 @@ export const AdminOrdersTab: React.FC = () => {
             />
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {/* Custom Calendar Date Filter */}
+            <div className="relative" ref={calendarRef}>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setIsCalendarOpen((prev) => !prev)}
+                  className={`px-3 py-1.5 border rounded-xs text-xs font-satoshi-bold flex items-center gap-2 transition-colors cursor-pointer ${
+                    dateFilter
+                      ? 'bg-[#093624] text-[#F9F295] border-[#093624]'
+                      : isCalendarOpen
+                      ? 'bg-white text-[#093624] border-[#093624]'
+                      : 'bg-[#F9F9F9] text-gray-700 border-[#EBEBEB] hover:border-[#093624]'
+                  }`}
+                >
+                  <Calendar size={13} />
+                  <span>{dateFilter ? formatReadableDate(dateFilter) : 'Filter by Date'}</span>
+                  <ChevronDown
+                    size={13}
+                    className={`transition-transform duration-200 ${
+                      isCalendarOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                </button>
+                {dateFilter && (
+                  <button
+                    type="button"
+                    onClick={() => setDateFilter('')}
+                    className="p-1.5 bg-gray-100 hover:bg-red-50 text-gray-500 hover:text-red-600 border border-[#EBEBEB] rounded-xs cursor-pointer transition-colors"
+                    title="Clear date filter"
+                    aria-label="Clear date filter"
+                  >
+                    <X size={13} />
+                  </button>
+                )}
+              </div>
+
+              {isCalendarOpen && (() => {
+                const year = viewDate.getFullYear();
+                const month = viewDate.getMonth();
+                const firstDayOfMonth = new Date(year, month, 1).getDay();
+                const daysInMonth = new Date(year, month + 1, 0).getDate();
+                const today = new Date();
+                const todayKey = formatYMD(today);
+                const yesterdayKey = formatYMD(
+                  new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1)
+                );
+
+                const cells: (number | null)[] = [];
+                for (let i = 0; i < firstDayOfMonth; i++) cells.push(null);
+                for (let d = 1; d <= daysInMonth; d++) cells.push(d);
+
+                return (
+                  <div className="absolute right-0 top-full mt-2 z-50 w-72 bg-white border border-[#EBEBEB] rounded-xs shadow-2xl p-3.5 animate-in fade-in zoom-in-95 duration-150">
+                    {/* Quick Date Presets */}
+                    <div className="flex flex-wrap gap-1.5 pb-2.5 mb-2.5 border-b border-gray-100">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateFilter('');
+                          setIsCalendarOpen(false);
+                        }}
+                        className={`px-2 py-1 text-[10px] font-satoshi-bold rounded-xs border transition-colors cursor-pointer ${
+                          !dateFilter
+                            ? 'bg-[#093624] text-[#F9F295] border-[#093624]'
+                            : 'bg-[#F9F9F9] text-[#141414] border-[#EBEBEB] hover:border-[#093624]'
+                        }`}
+                      >
+                        All Dates
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateFilter(todayKey);
+                          setViewDate(new Date(today.getFullYear(), today.getMonth(), 1));
+                          setIsCalendarOpen(false);
+                        }}
+                        className={`px-2 py-1 text-[10px] font-satoshi-bold rounded-xs border transition-colors cursor-pointer ${
+                          dateFilter === todayKey
+                            ? 'bg-[#093624] text-[#F9F295] border-[#093624]'
+                            : 'bg-[#F9F9F9] text-[#141414] border-[#EBEBEB] hover:border-[#093624]'
+                        }`}
+                      >
+                        Today
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDateFilter(yesterdayKey);
+                          const yDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1);
+                          setViewDate(new Date(yDate.getFullYear(), yDate.getMonth(), 1));
+                          setIsCalendarOpen(false);
+                        }}
+                        className={`px-2 py-1 text-[10px] font-satoshi-bold rounded-xs border transition-colors cursor-pointer ${
+                          dateFilter === yesterdayKey
+                            ? 'bg-[#093624] text-[#F9F295] border-[#093624]'
+                            : 'bg-[#F9F9F9] text-[#141414] border-[#EBEBEB] hover:border-[#093624]'
+                        }`}
+                      >
+                        Yesterday
+                      </button>
+                    </div>
+
+                    {/* Month Navigation */}
+                    <div className="flex items-center justify-between mb-2">
+                      <button
+                        type="button"
+                        onClick={() => setViewDate(new Date(year, month - 1, 1))}
+                        className="w-7 h-7 rounded-xs border border-[#EBEBEB] hover:border-[#093624] hover:bg-[#093624]/5 flex items-center justify-center text-[#141414] cursor-pointer"
+                        aria-label="Previous month"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span className="text-xs font-satoshi-bold text-[#141414]">
+                        {viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setViewDate(new Date(year, month + 1, 1))}
+                        className="w-7 h-7 rounded-xs border border-[#EBEBEB] hover:border-[#093624] hover:bg-[#093624]/5 flex items-center justify-center text-[#141414] cursor-pointer"
+                        aria-label="Next month"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+
+                    {/* Weekday Headers */}
+                    <div className="grid grid-cols-7 gap-1 text-center mb-1">
+                      {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((w) => (
+                        <div key={w} className="text-[10px] font-satoshi-bold text-gray-400 py-0.5">
+                          {w}
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Days Grid */}
+                    <div className="grid grid-cols-7 gap-1">
+                      {cells.map((day, idx) => {
+                        if (day === null) return <div key={`empty-${idx}`} className="h-8" />;
+                        const cellKey = formatYMD(new Date(year, month, day));
+                        const isSelected = cellKey === dateFilter;
+                        const isToday = cellKey === todayKey;
+                        const hasOrders = orderDatesSet.has(cellKey);
+
+                        return (
+                          <button
+                            key={cellKey}
+                            type="button"
+                            onClick={() => {
+                              setDateFilter(cellKey);
+                              setIsCalendarOpen(false);
+                            }}
+                            className={`relative h-8 rounded-xs text-[11px] font-satoshi-bold transition-all flex items-center justify-center cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#093624] text-[#F9F295] shadow-xs'
+                                : isToday
+                                ? 'border border-[#093624] text-[#093624] hover:bg-[#093624]/10'
+                                : 'text-[#141414] hover:bg-[#093624]/10 hover:text-[#093624]'
+                            }`}
+                          >
+                            <span>{day}</span>
+                            {hasOrders && !isSelected && (
+                              <span className="absolute bottom-0.5 w-1 h-1 rounded-full bg-[#093624]" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
             <button
               onClick={handleManualRefresh}
               className="px-3 py-1.5 bg-gray-100 hover:bg-[#093624] hover:text-[#F9F295] text-gray-700 text-xs font-bold rounded-xs flex items-center gap-1.5 transition-colors cursor-pointer"

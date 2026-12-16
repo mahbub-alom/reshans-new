@@ -370,28 +370,11 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
         }
 
         const productsData = await productsRes.json();
-        if (productsData.success && Array.isArray(productsData.products) && productsData.products.length > 0) {
-          setProducts((prev) => {
-            const dbMap = new Map(productsData.products.map((p: Product) => [p.id, p]));
-            // Merge existing and new
-            const merged = productsData.products.map((p: Product) => {
-              const local = prev.find((item) => item.id === p.id);
-              return {
-                ...local,
-                ...p,
-              };
-            });
-            // Also append any strictly local ones if any
-            for (const p of prev) {
-              if (!dbMap.has(p.id)) {
-                merged.push(p);
-              }
-            }
-            try {
-              localStorage.setItem('reshans_products_v1', JSON.stringify(merged));
-            } catch {}
-            return merged;
-          });
+        if (productsData.success && Array.isArray(productsData.products)) {
+          setProducts(productsData.products);
+          try {
+            localStorage.setItem('reshans_products_v1', JSON.stringify(productsData.products));
+          } catch {}
         }
       } catch (err) {
         console.warn('Could not fetch settings/coupons/banners/products from API, using defaults:', err);
@@ -1324,38 +1307,70 @@ export const ShopProvider: React.FC<{ children: React.ReactNode; initialSettings
   };
 
   const updateProduct = async (id: string, updated: Partial<Product>) => {
-    setProducts((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, ...updated } : item))
-    );
-    showToast(`Product updated successfully!`);
+    const token =
+      adminAuthToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
 
     try {
-      await fetch('/api/products', {
+      const res = await fetch('/api/products', {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          ...(adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {}),
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         credentials: 'include',
         body: JSON.stringify({ id, ...updated }),
       });
-    } catch (err) {
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to update product', 'error');
+        return;
+      }
+
+      setProducts((prev) => {
+        const next = prev.map((item) =>
+          item.id === id ? { ...item, ...updated, ...(data.product || {}) } : item
+        );
+        try {
+          localStorage.setItem('reshans_products_v1', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      showToast('Product updated successfully!');
+    } catch (err: any) {
       console.warn('Could not update product in DB:', err);
+      showToast(err?.message || 'Failed to update product', 'error');
     }
   };
 
   const deleteProduct = async (id: string) => {
-    setProducts((prev) => prev.filter((item) => item.id !== id));
-    showToast(`Product removed from catalog.`);
+    const token =
+      adminAuthToken ||
+      (typeof window !== 'undefined' ? localStorage.getItem('reshans_admin_auth_token') : null);
 
     try {
-      await fetch(`/api/products?id=${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/products?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: adminAuthToken ? { Authorization: `Bearer ${adminAuthToken}` } : {},
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
-    } catch (err) {
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        showToast(data.error || 'Failed to delete product', 'error');
+        return;
+      }
+
+      setProducts((prev) => {
+        const next = prev.filter((item) => item.id !== id);
+        try {
+          localStorage.setItem('reshans_products_v1', JSON.stringify(next));
+        } catch {}
+        return next;
+      });
+      showToast('Product removed from catalog.');
+    } catch (err: any) {
       console.warn('Could not delete product from DB:', err);
+      showToast(err?.message || 'Failed to delete product', 'error');
     }
   };
 
