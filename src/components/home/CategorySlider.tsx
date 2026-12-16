@@ -1,56 +1,42 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import { EffectCoverflow, Autoplay } from 'swiper/modules';
 import { useShop } from '../../context/ShopContext';
+import { getImageVariant } from '../../lib/imageUrl';
 
-const ORIGINAL_SLIDES = [
-  {
-    id: 'cat-1',
-    title: 'Tops & Shirts',
-    categoryFilter: 'Tops',
-    image: '/assets/img/fashion-2/category/cat-1.jpg',
-  },
-  {
-    id: 'cat-2',
-    title: 'Tops Collection',
-    categoryFilter: 'Tops',
-    image: '/assets/img/fashion-2/category/cat-2.jpg',
-  },
-  {
-    id: 'cat-3',
-    title: 'Casual & Dress',
-    categoryFilter: 'Dress',
-    image: '/assets/img/fashion-2/category/cat-3.jpg',
-  },
-  {
-    id: 'cat-4',
-    title: 'Fashion Tees',
-    categoryFilter: 'T-Shirts',
-    image: '/assets/img/fashion-2/category/cat-4.jpg',
-  },
-  {
-    id: 'cat-5',
-    title: 'Stylish Shirts',
-    categoryFilter: 'Tops',
-    image: '/assets/img/fashion-2/category/cat-5.jpg',
-  },
-  {
-    id: 'cat-6',
-    title: "Reshan's She Tops",
-    categoryFilter: 'Tops',
-    image: '/assets/img/fashion-2/category/cat-4.jpg',
-  },
+const FALLBACK_IMAGES = [
+  '/assets/img/fashion-2/category/cat-1.jpg',
+  '/assets/img/fashion-2/category/cat-2.jpg',
+  '/assets/img/fashion-2/category/cat-3.jpg',
+  '/assets/img/fashion-2/category/cat-4.jpg',
+  '/assets/img/fashion-2/category/cat-5.jpg',
 ];
 
-// Duplicate slides to allow completely seamless infinite coverflow rotation without hitching
-const CATEGORY_SLIDES = [...ORIGINAL_SLIDES, ...ORIGINAL_SLIDES];
-
 export const CategorySlider: React.FC = () => {
-  const { navigateToCategory } = useShop();
+  const { categories, navigateToCategory } = useShop();
   const [isLoaded, setIsLoaded] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
+
+  const sliderCategories = useMemo(() => {
+    const activeCategories = categories.filter((c) => c.status !== 'Inactive');
+
+    const mapped = activeCategories.map((c, idx) => ({
+      id: c.id,
+      title: c.name,
+      categoryFilter: c.name,
+      image: getImageVariant(c.image, 'listing') || FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length],
+    }));
+
+    if (mapped.length === 0) return [];
+    // Ensure enough slides for seamless Swiper coverflow loop
+    const duplicated = [...mapped];
+    while (duplicated.length < 6) {
+      duplicated.push(...mapped);
+    }
+    return duplicated.length === mapped.length ? [...mapped, ...mapped] : duplicated;
+  }, [categories]);
 
   useEffect(() => {
     const checkMobile = () => {
@@ -68,7 +54,7 @@ export const CategorySlider: React.FC = () => {
     <div id="categories" className="py-10 sm:py-14 bg-white overflow-hidden">
       {/* 100% Accurate Swiper 3D Coverflow matching Reference Website aqf-category-2-area */}
       <div className="w-full">
-        {!isLoaded ? (
+        {!isLoaded || sliderCategories.length === 0 ? (
           <div className="max-w-[1240px] mx-auto px-4 sm:px-6">
             <div className="w-full h-[460px] sm:h-[540px] md:h-[600px] bg-gray-100 rounded-xs animate-pulse flex items-center justify-center">
               <div className="w-32 h-6 bg-gray-200 rounded" />
@@ -76,7 +62,7 @@ export const CategorySlider: React.FC = () => {
           </div>
         ) : (
           <Swiper
-            key={isMobile ? 'mobile-slider' : 'desktop-slider'}
+            key={`${isMobile ? 'mobile' : 'desktop'}-${sliderCategories.length}`}
             effect="coverflow"
             grabCursor={true}
             centeredSlides={true}
@@ -115,7 +101,7 @@ export const CategorySlider: React.FC = () => {
             }}
             className="!py-6"
           >
-            {CATEGORY_SLIDES.map((item, idx) => (
+            {sliderCategories.map((item, idx) => (
               <SwiperSlide key={`${item.id}-${idx}`}>
                 <div
                   onClick={() => navigateToCategory(item.categoryFilter)}
@@ -126,6 +112,12 @@ export const CategorySlider: React.FC = () => {
                     <img
                       src={item.image}
                       alt={item.title}
+                      onError={(e) => {
+                        const fallback = FALLBACK_IMAGES[idx % FALLBACK_IMAGES.length];
+                        if (e.currentTarget.src !== window.location.origin + fallback) {
+                          e.currentTarget.src = fallback;
+                        }
+                      }}
                       className="w-full h-full object-cover object-center group-hover:scale-110 transition-transform duration-900 pointer-events-none"
                     />
                   </div>

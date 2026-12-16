@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { INITIAL_CATEGORIES } from '@/data/adminInitialData';
+import { deleteMediaByUrl } from '@/lib/mediaStorage';
 
 export async function GET(request: Request) {
   try {
@@ -173,9 +174,13 @@ export async function DELETE(request: Request) {
 
     if (process.env.DATABASE_URL) {
       try {
-        await prisma.category.delete({
-          where: { id },
-        });
+        const existing = await prisma.category.findUnique({ where: { id } });
+        if (existing) {
+          await prisma.category.delete({ where: { id } });
+          if (existing.image) {
+            await deleteMediaByUrl(existing.image);
+          }
+        }
         return NextResponse.json({ success: true, message: 'Category deleted' });
       } catch (err) {
         console.warn('Prisma delete category fallback:', err);
